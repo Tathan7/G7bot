@@ -152,68 +152,76 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
         cusumStable: r?.diagnostics.cusumStable ?? null,
       }));
 
-      const res = await fetch('/api/assistant', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: clean,
-          history: nextHistory,
-          projectContext: {
-            language,
-            activeTab,
-            activeMember,
-            decisions,
-            studioConfig,
-            manualGoldOverrides,
-            puzzleOverallPct: liveSnapshot.overallPct,
-            puzzlePieces: liveSnapshot.puzzlePieces,
-            orphanAssignments,
-            coreAnalysisValidated,
-            memberContributions: Object.fromEntries(
-              Object.entries(memberData).map(([k, v]) => [
-                k,
-                {
-                  datasets: v.datasets.map((d) => ({
-                    name: d.name,
-                    unit: d.unit,
-                    applyMode: d.applyMode,
-                    pointsCount: d.points.length,
-                    analysisValidated: d.analysisValidated === true,
-                  })),
-                  notes: v.notes.map((n) => ({ title: n.title, content: n.content })),
-                },
-              ])
-            ),
-            g7Brief,
-            maSummary: liveSnapshot.maSummary,
-            sectorSummary: liveSnapshot.sectorResults.map((s) => ({
-              country: s.country,
-              miningR: s.mining ? Number(s.mining.corrYX.toFixed(3)) : null,
-              mfgR: s.mfg ? Number(s.mfg.corrYX.toFixed(3)) : null,
-            })),
-            alarms: alarms.map((a) => ({
-              id: a.id,
-              severity: a.severity,
-              category: a.category,
-              title: a.title,
-              isResolved: a.isResolved,
-              userNote: alarmNotes[a.id] ?? '',
-            })),
-            tasks: tasks.map((t, index) => ({
-              order: index + 1,
-              id: t.id,
-              title: t.title,
-              description: t.description,
-              status: t.status,
-              owner: t.owner,
-              phase: t.phase,
-              targetTab: t.targetTab,
-            })),
-          },
-        }),
-      });
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 30_000);
+      let res: Response;
+      try {
+        res = await fetch('/api/assistant', {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: clean,
+            history: nextHistory,
+            projectContext: {
+              language,
+              activeTab,
+              activeMember,
+              decisions,
+              studioConfig,
+              manualGoldOverrides,
+              puzzleOverallPct: liveSnapshot.overallPct,
+              puzzlePieces: liveSnapshot.puzzlePieces,
+              orphanAssignments,
+              coreAnalysisValidated,
+              memberContributions: Object.fromEntries(
+                Object.entries(memberData).map(([k, v]) => [
+                  k,
+                  {
+                    datasets: v.datasets.map((d) => ({
+                      name: d.name,
+                      unit: d.unit,
+                      applyMode: d.applyMode,
+                      pointsCount: d.points.length,
+                      analysisValidated: d.analysisValidated === true,
+                    })),
+                    notes: v.notes.map((n) => ({ title: n.title, content: n.content })),
+                  },
+                ])
+              ),
+              g7Brief,
+              maSummary: liveSnapshot.maSummary,
+              sectorSummary: liveSnapshot.sectorResults.map((s) => ({
+                country: s.country,
+                miningR: s.mining ? Number(s.mining.corrYX.toFixed(3)) : null,
+                mfgR: s.mfg ? Number(s.mfg.corrYX.toFixed(3)) : null,
+              })),
+              alarms: alarms.map((a) => ({
+                id: a.id,
+                severity: a.severity,
+                category: a.category,
+                title: a.title,
+                isResolved: a.isResolved,
+                userNote: alarmNotes[a.id] ?? '',
+              })),
+              tasks: tasks.map((t, index) => ({
+                order: index + 1,
+                id: t.id,
+                title: t.title,
+                description: t.description,
+                status: t.status,
+                owner: t.owner,
+                phase: t.phase,
+                targetTab: t.targetTab,
+              })),
+            },
+          }),
+        });
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
 
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         reply?: string;
         actions?: BotAction[];
         error?: string;
@@ -237,9 +245,19 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
         },
       ]);
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Impossible de joindre l’assistant IA.'
-      );
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setErrorMsg(
+          language === 'en'
+            ? 'Request timed out (30s). Check your connection and retry.'
+            : language === 'zh'
+            ? '请求超时（30秒），请检查网络后重试。'
+            : 'La requête a expiré (30s). Vérifiez votre connexion et réessayez.'
+        );
+      } else {
+        setErrorMsg(
+          err instanceof Error ? err.message : 'Impossible de joindre l’assistant IA.'
+        );
+      }
     } finally {
       setSending(false);
     }

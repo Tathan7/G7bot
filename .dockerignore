@@ -1,0 +1,13 @@
+node_modules/
+dist/
+build/
+.aistudio/
+.git/
+/data/
+*.log
+*.tmp
+*.bak
+.env
+.env.*
+!.env.example
+public/assets/aistudio/Capture_d_e_cran_*.png

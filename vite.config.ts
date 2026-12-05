@@ -9,11 +9,11 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Keep dist/ lean: copy src/assets if present, and remove duplicated
+      // public/assets/aistudio files from dist/ because server.ts parses CSVs
+      // lazily with caching and streams reference PDFs on demand via /api/research/assets/*.
       {
-        name: 'copy-unbundled-src-assets',
+        name: 'optimize-dist-assets',
         apply: 'build',
         closeBundle(error?: Error): void {
           if (error) {
@@ -24,6 +24,10 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+          const dupAiStudioAssets = path.resolve(distDir, 'assets/aistudio');
+          if (fs.existsSync(dupAiStudioAssets)) {
+            fs.rmSync(dupAiStudioAssets, {recursive: true, force: true});
           }
         },
       },

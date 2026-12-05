@@ -21,12 +21,14 @@ import { TRANSLATIONS } from '../i18n/translations';
 import { runCountryEconometrics } from '../utils/econometrics';
 import { generateColabPythonScript, generateEViewsSteps } from '../utils/codeGenerators';
 import { CusumSvgChart, DualSeriesSvgChart } from './SvgCharts';
+import { ViewSkeleton } from './shared/ViewSkeleton';
 
 interface EconometricsViewProps {
   language: LanguageCode;
   data: WorkspaceApiResponse | null;
   decisions: ProjectDecisions;
   manualGoldOverrides: Record<number, number | null>;
+  onRetryData?: () => void;
 }
 
 type ControlChoice = 'none' | 'DFII10' | 'BAA10Y' | 'T10Y2Y' | 'DTWEXBGS' | 'FX_STD';
@@ -47,6 +49,7 @@ export const EconometricsView: React.FC<EconometricsViewProps> = ({
   data,
   decisions,
   manualGoldOverrides,
+  onRetryData,
 }) => {
   const t = TRANSLATIONS[language];
   const [selectedCountry, setSelectedCountry] = useState<CountryCode>('CAN');
@@ -161,9 +164,12 @@ export const EconometricsView: React.FC<EconometricsViewProps> = ({
 
   if (!data) {
     return (
-      <div className="bg-[#f2e4d8] border-2 border-stone-400 rounded-xl p-10 text-center text-sm text-stone-800">
-        Chargement des calculs...
-      </div>
+      <ViewSkeleton
+        language={language}
+        variant="charts"
+        isEmptyFallback={Boolean(onRetryData)}
+        onRetry={onRetryData}
+      />
     );
   }
 

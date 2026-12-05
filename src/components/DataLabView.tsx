@@ -11,6 +11,8 @@ import {
 import type { CountryCode, LanguageCode, ProjectDecisions, WorkspaceApiResponse } from '../types/research';
 import { COUNTRY_META } from '../data/projectBlueprint';
 import { TRANSLATIONS } from '../i18n/translations';
+import { ViewSkeleton } from './shared/ViewSkeleton';
+import { LazyResearchAssetsPanel } from './shared/LazyResearchAssetsPanel';
 
 interface DataLabViewProps {
   language: LanguageCode;
@@ -18,6 +20,7 @@ interface DataLabViewProps {
   decisions: ProjectDecisions;
   manualGoldOverrides: Record<number, number | null>;
   onSaveGoldOverrides: (overrides: Record<number, number | null>) => void;
+  onRetryData?: () => void;
 }
 
 type DataSubTab = 'master' | 'wb_vs_oecd' | 'macro' | 'gold_editor';
@@ -28,6 +31,7 @@ export const DataLabView: React.FC<DataLabViewProps> = ({
   decisions,
   manualGoldOverrides,
   onSaveGoldOverrides,
+  onRetryData,
 }) => {
   const t = TRANSLATIONS[language];
   const [subTab, setSubTab] = useState<DataSubTab>('master');
@@ -38,9 +42,12 @@ export const DataLabView: React.FC<DataLabViewProps> = ({
 
   if (!data) {
     return (
-      <div className="bg-[#f2e4d8] border-2 border-stone-400 rounded-xl p-10 text-center text-sm text-stone-800">
-        Chargement des tableaux Excel G7...
-      </div>
+      <ViewSkeleton
+        language={language}
+        variant="table"
+        isEmptyFallback={Boolean(onRetryData)}
+        onRetry={onRetryData}
+      />
     );
   }
 
@@ -592,6 +599,8 @@ export const DataLabView: React.FC<DataLabViewProps> = ({
           </div>
         </div>
       )}
+
+      <LazyResearchAssetsPanel language={language} />
     </div>
   );
 };

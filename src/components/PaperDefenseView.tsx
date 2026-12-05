@@ -28,6 +28,7 @@ import {
   downloadPresentationPptx,
   triggerDownloadMasterCsv,
 } from '../utils/documentEngine';
+import { LazyResearchAssetsPanel } from './shared/LazyResearchAssetsPanel';
 
 interface PaperDefenseViewProps {
   language: LanguageCode;
@@ -39,6 +40,7 @@ interface PaperDefenseViewProps {
   memberData: MemberDataMap;
   onUpdateStudioConfig: (patch: Partial<StudioConfig>) => void;
   onOpenAssistant: (prompt?: string) => void;
+  onRetryData?: () => void;
 }
 
 const SLIDE_PREVIEW_LIST = [
@@ -83,6 +85,7 @@ export const PaperDefenseView: React.FC<PaperDefenseViewProps> = ({
   memberData,
   onUpdateStudioConfig,
   onOpenAssistant,
+  onRetryData,
 }) => {
   const t = TRANSLATIONS[language];
   const [checkedChapters, setCheckedChapters] = useState<Record<string, boolean>>({});
@@ -176,6 +179,24 @@ export const PaperDefenseView: React.FC<PaperDefenseViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {!data && onRetryData && (
+        <div className="p-4 rounded-xl bg-orange-200 border-2 border-orange-500 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <span className="font-bold text-stone-950">
+            {language === 'en'
+              ? 'Live World Bank / Gold series could not be loaded yet. Exports will run with available local metadata.'
+              : language === 'zh'
+              ? '实时世界银行/黄金数据尚未加载，当前仅使用本地元数据。'
+              : 'Les séries World Bank / Or ne sont pas encore chargées. Vous pouvez recharger pour obtenir les chiffres complets.'}
+          </span>
+          <button
+            type="button"
+            onClick={onRetryData}
+            className="px-3 py-1.5 font-bold bg-orange-600 text-white rounded-lg hover:bg-orange-700"
+          >
+            {language === 'en' ? 'Reload data' : language === 'zh' ? '重新加载' : 'Recharger'}
+          </button>
+        </div>
+      )}
       {/* Main Auto-Production Engine Banner */}
       <section className="bg-orange-200 border-2 border-orange-500 rounded-xl p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-orange-400 pb-4">
@@ -387,6 +408,8 @@ export const PaperDefenseView: React.FC<PaperDefenseViewProps> = ({
           ))}
         </div>
       </section>
+
+      <LazyResearchAssetsPanel language={language} />
     </div>
   );
 };
