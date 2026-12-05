@@ -56,9 +56,7 @@ import {
 } from './utils/documentEngine';
 import { buildOrphanAssignments, parseCustomCsvOrText } from './utils/robotEngine';
 import {
-  clearTeamSyncSession,
-  createSharedWorkspace,
-  joinSharedWorkspace,
+  openSharedWorkspace,
   subscribeToSharedWorkspace,
   syncAddDataset,
   syncAddNote,
@@ -90,7 +88,6 @@ const STORAGE_KEYS = {
   studioConfig: 'g7_gold_ofdi_studio_v1',
   memberSlot: 'g7_gold_ofdi_member_slot_v1',
   displayName: 'g7_gold_ofdi_display_name_v1',
-  lastWorkspaceId: 'g7_gold_ofdi_last_ws_v1',
 };
 
 const DEFAULT_CORE_VALIDATED: CoreAnalysisValidationMap = {
@@ -368,40 +365,17 @@ export default function App() {
     ...loadJsonObject<Partial<CoreAnalysisValidationMap>>(STORAGE_KEYS.coreValidated, {}),
   }));
 
-  // --- Independent Real-Time Team Sync (Server REST + WebSocket, Zero Google) ---
+  // --- Open Real-Time Team Sync (Zero Password, Zero Google, Server + WebSocket) ---
   const [selectedMemberSlot, setSelectedMemberSlot] = useState<TeamMemberOwner>(() =>
     normalizeOwner(safeGetStorage(STORAGE_KEYS.memberSlot) || 'ethan')
   );
   const [displayName, setDisplayName] = useState<string>(
     () => safeGetStorage(STORAGE_KEYS.displayName) || ''
   );
-  const [lastWorkspaceId, setLastWorkspaceId] = useState<string>(
-    () => safeGetStorage(STORAGE_KEYS.lastWorkspaceId) || ''
-  );
   const [activeWorkspace, setActiveWorkspace] = useState<ActiveWorkspaceLink | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
   const [syncedMembers, setSyncedMembers] = useState<SyncedMemberInfo[]>([]);
-  const [pendingInvite, setPendingInvite] = useState<{ workspaceId: string; code: string } | null>(
-    () => {
-      try {
-        const params = new URLSearchParams(window.location.search);
-        const team = params.get('team')?.trim();
-        const code = params.get('code')?.trim();
-        if (team && code) return { workspaceId: team, code };
-      } catch {
-        // ignore URL parse issues
-      }
-      return null;
-    }
-  );
-  const [syncModalOpen, setSyncModalOpen] = useState<boolean>(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      return Boolean(params.get('team')?.trim() && params.get('code')?.trim());
-    } catch {
-      return false;
-    }
-  });
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
 
@@ -441,28 +415,26 @@ export default function App() {
     if (Array.isArray(snapshot.members)) setSyncedMembers(snapshot.members);
   }, []);
 
-  // Live WebSocket subscription when connected to a shared workspace
-  useEffect(() => {
-    if (!activeWorkspace?.workspaceId) return;
-    const unsub = subscribeToSharedWorkspace({
-      workspaceId: activeWorkspace.workspaceId,
-      onSnapshot: applyRemoteSnapshot,
-      onConnectionChange: setWsConnected,
-    });
-    return unsub;
-  }, [activeWorkspace?.workspaceId, applyRemoteSnapshot]);
-
-  const alarmNotesDebounceRef = useRef<number | null>(null);
-  const studioDebounceRef = useRef<number | null>(null);
-
-  const handleCreateSharedWorkspace = async (teamCode: string) => {
+  const connectOpenWorkspace = useCallback(async () => {
     setSyncBusy(true);
     setSyncError(null);
     try {
-      const { link, snapshot } = await createSharedWorkspace({
-        memberSlot: selectedMemberSlot,
+      let requestedTeam: string | undefined;
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const tParam = params.get('team')?.trim();
+        if (tParam) requestedTeam = tParam;
+        if (params.has('team') || params.has('code')) {
+          window.history.replaceState({}, '', window.location.pathname);
+        }
+      } catch {
+        // ignore URL errors
+      }
+
+      const { link, snapshot } = await openSharedWorkspace({
+        workspaceId: requestedTeam,
+        memberSlot: syncContextRef.current.slot,
         displayName,
-        teamCode,
         title: studioConfig.paperTitle || 'G7 Gold-OFDI Research Team',
         initialState: {
           decisions,
@@ -477,71 +449,46 @@ export default function App() {
         memberData,
       });
       setActiveWorkspace(link);
-      setLastWorkspaceId(link.workspaceId);
-      safeSetStorage(STORAGE_KEYS.lastWorkspaceId, link.workspaceId);
       applyRemoteSnapshot(snapshot);
     } catch (err) {
-      setSyncError(err instanceof Error ? err.message : 'Erreur création espace partagé');
+      setSyncError(err instanceof Error ? err.message : 'Erreur de connexion temps réel');
     } finally {
       setSyncBusy(false);
     }
-  };
+  }, [
+    alarmNotes,
+    applyRemoteSnapshot,
+    coreAnalysisValidated,
+    decisions,
+    displayName,
+    manualGoldOverrides,
+    memberData,
+    orphanAssignments,
+    resolvedAlarmIds,
+    studioConfig,
+    tasks,
+  ]);
 
-  const handleJoinWithTeamCode = async (workspaceId: string, teamCode: string) => {
-    setSyncBusy(true);
-    setSyncError(null);
-    try {
-      const { link, snapshot } = await joinSharedWorkspace({
-        workspaceId: workspaceId.trim(),
-        teamCode: teamCode.trim(),
-        memberSlot: selectedMemberSlot,
-        displayName,
-      });
-      setActiveWorkspace(link);
-      setLastWorkspaceId(link.workspaceId);
-      safeSetStorage(STORAGE_KEYS.lastWorkspaceId, link.workspaceId);
-      applyRemoteSnapshot(snapshot);
-    } catch (err) {
-      setSyncError(err instanceof Error ? err.message : 'Impossible de rejoindre cet espace');
-    } finally {
-      setSyncBusy(false);
-    }
-  };
+  const initialAutoConnectRef = useRef(false);
+  useEffect(() => {
+    if (initialAutoConnectRef.current) return;
+    initialAutoConnectRef.current = true;
+    void connectOpenWorkspace();
+  }, [connectOpenWorkspace]);
 
-  const handleJoinPendingInvite = async () => {
-    if (!pendingInvite) return;
-    setSyncBusy(true);
-    setSyncError(null);
-    try {
-      const { link, snapshot } = await joinSharedWorkspace({
-        workspaceId: pendingInvite.workspaceId,
-        inviteCode: pendingInvite.code,
-        memberSlot: selectedMemberSlot,
-        displayName,
-      });
-      setActiveWorkspace(link);
-      setLastWorkspaceId(link.workspaceId);
-      safeSetStorage(STORAGE_KEYS.lastWorkspaceId, link.workspaceId);
-      setPendingInvite(null);
-      applyRemoteSnapshot(snapshot);
-      try {
-        window.history.replaceState({}, '', window.location.pathname);
-      } catch {
-        // ignore
-      }
-    } catch (err) {
-      setSyncError(err instanceof Error ? err.message : 'Impossible de rejoindre l’invitation');
-    } finally {
-      setSyncBusy(false);
-    }
-  };
+  // Live WebSocket subscription when connected to the shared workspace
+  useEffect(() => {
+    if (!activeWorkspace?.workspaceId) return;
+    const unsub = subscribeToSharedWorkspace({
+      workspaceId: activeWorkspace.workspaceId,
+      onSnapshot: applyRemoteSnapshot,
+      onConnectionChange: setWsConnected,
+    });
+    return unsub;
+  }, [activeWorkspace?.workspaceId, applyRemoteSnapshot]);
 
-  const handleDisconnectSync = () => {
-    clearTeamSyncSession();
-    setActiveWorkspace(null);
-    setSyncedMembers([]);
-    setWsConnected(false);
-  };
+  const alarmNotesDebounceRef = useRef<number | null>(null);
+  const studioDebounceRef = useRef<number | null>(null);
 
   const handleChangeMemberSlot = (slot: TeamMemberOwner) => {
     setSelectedMemberSlot(slot);
@@ -1504,35 +1451,6 @@ export default function App() {
 
       {/* Main Dossier Workspace */}
       <main className="flex-1 px-4 sm:px-8 py-6 max-w-[1360px] w-full mx-auto">
-        {pendingInvite && (
-          <div className="mb-5 p-4 bg-orange-200 border-2 border-orange-600 rounded-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="text-xs text-stone-950">
-              <span className="font-bold">
-                {language === 'fr'
-                  ? 'Invitation d’équipe détectée :'
-                  : language === 'zh'
-                  ? '检测到团队邀请链接：'
-                  : 'Team invite detected:'}
-              </span>{' '}
-              {language === 'fr'
-                ? 'Choisis ton profil et rejoins en 1 clic (aucun compte Google requis).'
-                : language === 'zh'
-                ? '选择你的身份并点击加入（无需 Google 账号）。'
-                : 'Pick your role and join in 1 click (no Google account required).'}
-            </div>
-            <button
-              type="button"
-              onClick={() => setSyncModalOpen(true)}
-              className="px-3.5 py-2 text-xs font-bold bg-stone-800 text-orange-200 rounded-lg hover:bg-stone-700 shrink-0"
-            >
-              {language === 'fr'
-                ? 'Rejoindre l’équipe'
-                : language === 'zh'
-                ? '立即加入团队'
-                : 'Join Team'}
-            </button>
-          </div>
-        )}
         {fetchError && (
           <div className="mb-6 p-4 bg-red-200 border-2 border-red-600 rounded-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="text-xs text-red-950">
@@ -1713,18 +1631,13 @@ export default function App() {
         activeWorkspace={activeWorkspace}
         wsConnected={wsConnected}
         syncedMembers={syncedMembers}
-        pendingInvite={pendingInvite}
-        lastWorkspaceId={lastWorkspaceId}
         syncBusy={syncBusy}
         syncError={syncError}
         selectedMemberSlot={selectedMemberSlot}
         displayName={displayName}
         onChangeDisplayName={setDisplayName}
         onChangeMemberSlot={handleChangeMemberSlot}
-        onCreateSharedWorkspace={(teamCode) => void handleCreateSharedWorkspace(teamCode)}
-        onJoinWithTeamCode={(wsId, teamCode) => void handleJoinWithTeamCode(wsId, teamCode)}
-        onJoinPendingInvite={() => void handleJoinPendingInvite()}
-        onDisconnect={handleDisconnectSync}
+        onReconnectOpenWorkspace={() => void connectOpenWorkspace()}
       />
     </div>
   );

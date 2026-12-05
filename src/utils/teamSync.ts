@@ -80,6 +80,47 @@ async function apiRequest<T>(
   return json;
 }
 
+export async function openSharedWorkspace(params: {
+  workspaceId?: string;
+  memberSlot: TeamMemberOwner;
+  displayName?: string;
+  title: string;
+  initialState: SharedWorkspaceStatePayload;
+  tasks: ProjectTask[];
+  memberData: MemberDataMap;
+}): Promise<{ link: ActiveWorkspaceLink; snapshot: PublicWorkspaceSnapshot }> {
+  const res = await apiRequest<{
+    token: string;
+    workspaceId: string;
+    title: string;
+    memberId: string;
+    memberSlot: TeamMemberOwner;
+    displayName: string;
+    role: 'owner' | 'member';
+    snapshot: PublicWorkspaceSnapshot;
+  }>(
+    '/api/sync/open',
+    {
+      method: 'POST',
+      body: JSON.stringify(params),
+    },
+    false
+  );
+
+  activeAuthToken = res.token;
+  return {
+    link: {
+      workspaceId: res.workspaceId,
+      title: res.title,
+      role: res.role,
+      memberSlot: res.memberSlot,
+      memberId: res.memberId,
+      displayName: res.displayName,
+    },
+    snapshot: res.snapshot,
+  };
+}
+
 export async function createSharedWorkspace(params: {
   memberSlot: TeamMemberOwner;
   displayName: string;

@@ -94,9 +94,12 @@ interface StoredNote extends MemberWrittenNote {
   authorName: string;
 }
 
+const DEFAULT_SHARED_WORKSPACE_ID = 'g7team_shared';
+
 interface PersistedWorkspace {
   workspaceId: string;
   title: string;
+  isOpenAccess?: boolean;
   teamCodeHash: SecretHash;
   inviteCodeHash: SecretHash;
   createdAt: string;
@@ -646,6 +649,139 @@ function requireSyncAuth(req: AuthedRequest, res: Response, next: NextFunction):
 
 export function registerTeamSyncRoutes(app: Express, server: http.Server): void {
   ensureDataDir();
+
+  // Instant passwordless access to the shared team workspace (no Google, no password required)
+  app.post('/api/sync/open', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const rawWsId = typeof body.workspaceId === 'string' ? body.workspaceId.trim() : '';
+      const targetWsId = isValidWorkspaceId(rawWsId) ? rawWsId : DEFAULT_SHARED_WORKSPACE_ID;
+
+      const memberSlot = sanitizeOwner(body.memberSlot, 'ethan');
+      const displayName = sanitizeDisplayName(body.displayName, memberSlot);
+      const requestedMemberId =
+        typeof body.memberId === 'string' && /^mem_[a-zA-Z0-9_-]{6,32}$/.test(body.memberId)
+          ? body.memberId
+          : null;
+
+      const result = await withWorkspaceLock(targetWsId, () => {
+        const nowIso = new Date().toISOString();
+        let ws = readWorkspace(targetWsId);
+
+        if (!ws) {
+          const rawInit =
+            body.initialState && typeof body.initialState === 'object'
+              ? (body.initialState as Record<string, unknown>)
+              : {};
+          const initialTasks = Array.isArray(body.tasks)
+            ? body.tasks.map((t) => sanitizeTask(t)).filter((t): t is ProjectTask => t !== null).slice(0, 80)
+            : [];
+          const initialDatasets: StoredDataset[] = [];
+          const initialNotes: StoredNote[] = [];
+          if (body.memberData && typeof body.memberData === 'object') {
+            const md = body.memberData as Record<string, unknown>;
+            for (const slot of ['ono', 'luca', 'ethan', 'via', 'groupe'] as const) {
+              const entry = md[slot];
+              if (!entry || typeof entry !== 'object') continue;
+              const eObj = entry as Record<string, unknown>;
+              if (Array.isArray(eObj.datasets)) {
+                for (const dsRaw of eObj.datasets.slice(0, 20)) {
+                  const ds = sanitizeDataset(dsRaw, slot, displayName);
+                  if (ds) initialDatasets.push(ds);
+                }
+              }
+              if (Array.isArray(eObj.notes)) {
+                for (const noteRaw of eObj.notes.slice(0, 20)) {
+                  const note = sanitizeNote(noteRaw, slot, displayName);
+                  if (note) initialNotes.push(note);
+                }
+              }
+            }
+          }
+
+          ws = {
+            workspaceId: targetWsId,
+            title:
+              typeof body.title === 'string' && body.title.trim()
+                ? body.title.trim().slice(0, 150)
+                : 'G7 Gold-OFDI Research Team',
+            isOpenAccess: true,
+            teamCodeHash: hashSecret(crypto.randomBytes(16).toString('hex')),
+            inviteCodeHash: hashSecret(crypto.randomBytes(16).toString('hex')),
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            updatedByName: displayName,
+            state: {
+              decisions: sanitizeDecisions(rawInit.decisions),
+              studioConfig: sanitizeStudioConfig(rawInit.studioConfig),
+              coreAnalysisValidated: sanitizeCoreValidation(rawInit.coreAnalysisValidated),
+              orphanAssignments: sanitizeOrphans(rawInit.orphanAssignments),
+              resolvedAlarmIds: sanitizeResolvedAlarms(rawInit.resolvedAlarmIds),
+              alarmNotes: sanitizeAlarmNotes(rawInit.alarmNotes),
+              manualGoldOverrides: sanitizeGoldOverrides(rawInit.manualGoldOverrides),
+              updatedByName: displayName,
+            },
+            tasks: initialTasks,
+            contributions: {
+              datasets: initialDatasets,
+              notes: initialNotes,
+            },
+            members: {},
+          };
+        }
+
+        const onlineSet = getOnlineMemberIds(targetWsId);
+        for (const [id, m] of Object.entries(ws.members)) {
+          if (!onlineSet.has(id) && m.memberSlot === memberSlot && m.displayName === displayName) {
+            delete ws.members[id];
+          }
+        }
+
+        const memberId =
+          requestedMemberId && ws.members[requestedMemberId]
+            ? requestedMemberId
+            : randomToken('mem', 8);
+        const existingRole =
+          Object.keys(ws.members).length === 0 || ws.members[memberId]?.role === 'owner'
+            ? 'owner'
+            : 'member';
+
+        ws.members[memberId] = {
+          memberId,
+          displayName,
+          memberSlot,
+          role: existingRole,
+          lastSeenAt: nowIso,
+        };
+        ws.updatedAt = nowIso;
+        writeWorkspaceAtomic(ws);
+        broadcastWorkspaceSnapshot(ws);
+
+        const token = signSessionToken({
+          workspaceId: targetWsId,
+          memberId,
+          exp: Date.now() + TOKEN_TTL_MS,
+        });
+
+        return {
+          token,
+          workspaceId: targetWsId,
+          title: ws.title,
+          memberId,
+          memberSlot,
+          displayName,
+          role: existingRole,
+          snapshot: toPublicSnapshot(ws),
+        };
+      });
+
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Erreur ouverture espace partagé',
+      });
+    }
+  });
 
   // Create a brand-new shared workspace (no Google required)
   app.post('/api/sync/workspaces', async (req: Request, res: Response) => {
