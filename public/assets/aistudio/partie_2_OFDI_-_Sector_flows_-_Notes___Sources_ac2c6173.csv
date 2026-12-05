@@ -1,0 +1,16 @@
+﻿OUTWARD FDI (OFDI) DATA — G7 ANNUAL FLOWS & SECTOR FLOWS (MINING VS MANUFACTURING),
+"Prepared December 2026. Scope: (1) Annual OFDI flows for the G7 (United States, Canada, United Kingdom, France, Germany, Italy, Japan); (2) OFDI flows by sector — Mining & Quarrying vs. Manufacturing — for Canada, Germany, Japan and the United States.",
+,
+Item,Detail
+"Source (sheet ""G7 OFDI Flows"")","OECD Data Explorer, dataflow OECD.DAF.INV:DSD_FDI@DF_FDI_FLOW_AGGR(1.0) — ""FDI flows, main aggregates"". Outward, directional principle, all resident entities, USD millions. Annual values are the sum of 4 quarterly observations."
+"Source (sheet ""Sector Flows"")","OECD Data Explorer, dataflow OECD.DAF.INV:DSD_FDI@DF_FDI_FLOW_IND(1.0) — ""FDI flows by industry"". Outward, directional principle, all resident entities, USD millions (converted at market exchange rate for all 4 countries, so figures are directly comparable). Economic activity: Mining and quarrying (ISIC Rev.4 Section B) and Manufacturing (ISIC Rev.4 Section C)."
+Data retrieved,Exports downloaded by the user from OECD Data Explorer on 2 December 2026.
+"""Data not available""","No OECD series exists for that year in the current (BMD4) methodology. OECD Data Explorer only covers FDI aggregate flows from 2013 and FDI flows by industry from 2011; earlier years (2007–2012 / 2007–2010) were published under the older BMD3 standard, which OECD no longer provides as a downloadable dataset. These years are therefore left blank rather than estimated."
+"""Confidential (OECD)""","A value exists but OECD does not publish it, for statistical disclosure reasons (applies to a few Germany/Mining years). This will not become available through further search."
+2026,"Not yet published by OECD (reporting lag); left as ""Data not available""."
+Comparability note,"OECD ""FDI flows by industry"" report some countries' totals with occasional gaps (confidentiality or late reporting) — only 7 of the 15 years 2011–2025 have all 4 countries reported for both sectors simultaneously (2014, 2015, 2017, 2018, 2020, 2022, 2024)."
+,
+Legend used in the data sheets:,
+  Blue text,value sourced directly from the OECD export above
+"  Grey italic, grey fill",Data not available
+  Orange fill,Confidential (OECD)

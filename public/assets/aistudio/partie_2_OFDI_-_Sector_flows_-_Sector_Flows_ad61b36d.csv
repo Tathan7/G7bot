@@ -1,0 +1,47 @@
+﻿"OUTWARD FDI FLOWS BY SECTOR — MINING & QUARRYING (ISIC B) vs. MANUFACTURING (ISIC C), USD MILLIONS",,,,,,,,
+"Source: OECD Data Explorer, DF_FDI_FLOW_IND. Figures already converted to USD by OECD — directly comparable across countries. See ""Notes & Sources"" for gaps.",,,,,,,,
+,,,,,,,,
+Year,Canada — Mining,Canada — Manufacturing,United States — Mining,United States — Manufacturing,Germany — Mining,Germany — Manufacturing,Japan — Mining,Japan — Manufacturing
+2007,Data not available,Data not available,Data not available,Data not available,Data not available,Data not available,Data not available,Data not available
+2008,Data not available,Data not available,Data not available,Data not available,Data not available,Data not available,Data not available,Data not available
+2009,Data not available,Data not available,Data not available,Data not available,Data not available,Data not available,Data not available,Data not available
+2010,Data not available,Data not available,Data not available,Data not available,Data not available,Data not available,Data not available,Data not available
+2011,6706,5497,30154,58522,Data not available,Data not available,Data not available,Data not available
+2012,5671,2360,25651,55689,Data not available,Data not available,Data not available,Data not available
+2013,10878,15074,8483,58865,2945,-13634,Data not available,Data not available
+2014,8311,7741,15213,55037,1386,20483,5407,65507
+2015,-13581,19593,416,43502,698,28220,4813,51039
+2016,12721,4525,-5073,57908,Confidential (OECD),3137,4046,52899
+2017,-3826,-1830,-11233,82886,2164,4156,1105,55355
+2018,13374,3997,-3788,41886,430,-32385,9622,57642
+2019,16912,3878,-9084,66976,Confidential (OECD),9800,9721,104038
+2020,5282,3073,-2903,84542,277,7293,2504,15957
+2021,17170,1569,-1340,47245,Confidential (OECD),13906,10153,51722
+2022,11588,6432,15529,91053,-1519,23866,13328,54565
+2023,9330,10186,1970,41840,Confidential (OECD),23034,15032,65588
+2024,4144,5666,1830,90076,353,-6635,7561,60458
+2025,-3997,7202,13720,109657,Data not available,Data not available,10500,79738
+2026,Data not available,Data not available,Data not available,Data not available,Data not available,Data not available,Data not available,Data not available
+,,,,,,,,
+"Mining share of (Mining + Manufacturing), by country",,,,,,,,
+Year,Canada,United States,Germany,Japan,,,,
+2007,-,-,-,-,,,,
+2008,-,-,-,-,,,,
+2009,-,-,-,-,,,,
+2010,-,-,-,-,,,,
+2011,0.549536999098582,0.34004691235509,-,-,,,,
+2012,0.706138712489105,0.315355298746004,-,-,,,,
+2013,0.419158446362515,0.125957712181505,n.s.,-,,,,
+2014,0.517754796910042,0.216555160142349,0.0633773835109059,0.076247285444341,,,,
+2015,n.s.,0.00947219818753131,0.0241372155750744,0.0861741746043114,,,,
+2016,0.737620317754842,n.s.,-,0.0710510141364475,,,,
+2017,n.s.,n.s.,0.342405063291139,0.0195713779667021,,,,
+2018,0.769903862759772,n.s.,n.s.,0.143048287345385,,,,
+2019,0.813468013468014,n.s.,-,0.0854525795761214,,,,
+2020,0.632196289646918,n.s.,0.0365918097754293,0.135637289420941,,,,
+2021,0.916270878915631,n.s.,-,0.164088888888889,,,,
+2022,0.643063263041066,0.145700024394363,n.s.,0.196308897824518,,,,
+2023,0.478069276491084,0.0449669025336681,-,0.186454973951873,,,,
+2024,0.422426095820591,0.0199116488586164,n.s.,0.111160117026125,,,,
+2025,n.s.,0.111203871061867,-,0.116358961856424,,,,
+2026,-,-,-,-,,,,

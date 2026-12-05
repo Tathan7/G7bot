@@ -1,0 +1,169 @@
+{
+  "entities": {
+    "UserWorkspaceLink": {
+      "title": "UserWorkspaceLink",
+      "description": "Index entry linking an authenticated user to a shared research workspace they joined.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "role": { "type": "string", "enum": ["owner", "member"] },
+        "memberSlot": { "type": "string", "enum": ["ono", "luca", "ethan", "via", "groupe"] },
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "title", "role", "memberSlot", "inviteCode", "joinedAt"]
+    },
+    "SharedWorkspace": {
+      "title": "SharedWorkspace",
+      "description": "Shared G7 Gold-OFDI research workspace holding model decisions, studio settings, alarm resolutions, gold overrides, and core analysis validation flags.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "decisions": { "type": "object", "description": "Econometric model decisions map." },
+        "studioConfig": { "type": "object", "description": "Paper title, subtitle, university, preferredControl, and oral notes." },
+        "coreAnalysisValidated": { "type": "object", "description": "Boolean validation flags per member slot." },
+        "orphanAssignments": { "type": "object", "description": "Orphan gap assignments per gap ID." },
+        "resolvedAlarmIds": { "type": "array", "description": "Bounded list of resolved alarm IDs (max 30)." },
+        "alarmNotes": { "type": "object", "description": "Alarm notes keyed by alarm ID." },
+        "manualGoldOverrides": { "type": "object", "description": "Manual gold price overrides keyed by year." },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "decisions",
+        "studioConfig",
+        "coreAnalysisValidated",
+        "orphanAssignments",
+        "resolvedAlarmIds",
+        "alarmNotes",
+        "manualGoldOverrides",
+        "updatedByUid",
+        "updatedByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceInvite": {
+      "title": "WorkspaceInvite",
+      "description": "Invite code record enabling teammates with the secret link to join the workspace.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 6, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "workspaceId", "createdBy", "active", "createdAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Member record inside a shared workspace (no PII stored).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "memberSlot": { "type": "string", "enum": ["ono", "luca", "ethan", "via", "groupe"] },
+        "role": { "type": "string", "enum": ["owner", "member"] },
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "memberSlot", "role", "inviteCode", "joinedAt", "updatedAt"]
+    },
+    "WorkspaceTask": {
+      "title": "WorkspaceTask",
+      "description": "Collaborative research task / quest synced across all workspace members.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "phase": { "type": "string", "enum": ["cadrage", "collecte", "econometrie", "extensions", "redaction"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "owner": { "type": "string", "enum": ["ono", "luca", "ethan", "via", "groupe"] },
+        "status": { "type": "string", "enum": ["todo", "in_progress", "done", "blocked"] },
+        "orderIndex": { "type": "number" },
+        "targetTab": { "type": "string", "maxLength": 30 },
+        "actionLabel": { "type": "string", "maxLength": 80 },
+        "isCustom": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "phase", "title", "description", "owner", "status", "orderIndex", "isCustom", "createdBy", "createdAt", "updatedAt"]
+    },
+    "WorkspaceContribution": {
+      "title": "WorkspaceContribution",
+      "description": "Custom CSV series or analytical written note contributed by a team member.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["dataset", "note"] },
+        "memberSlot": { "type": "string", "enum": ["ono", "luca", "ethan", "via", "groupe"] },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "unit": { "type": "string", "maxLength": 40 },
+        "applyMode": { "type": "string", "enum": ["supplemental_chart", "gold_override", "ma_deals", "note"] },
+        "points": { "type": "array", "description": "Bounded array of custom data points (max 100)." },
+        "content": { "type": "string", "maxLength": 5000 },
+        "includeInPaper": { "type": "boolean" },
+        "analysisValidated": { "type": "boolean" },
+        "analysisValidatedAt": { "type": "string", "maxLength": 40 },
+        "createdAtIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "kind",
+        "memberSlot",
+        "authorUid",
+        "authorName",
+        "name",
+        "unit",
+        "applyMode",
+        "points",
+        "content",
+        "includeInPaper",
+        "analysisValidated",
+        "analysisValidatedAt",
+        "createdAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/UserWorkspaceLink" },
+      "description": "Per-user list of joined shared research workspaces."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/SharedWorkspace" },
+      "description": "Shared G7 Gold-OFDI workspace configuration, decisions, alarms, and validation state."
+    },
+    "/workspaces/{workspaceId}/invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/WorkspaceInvite" },
+      "description": "Secret invite code tokens used to join a shared workspace."
+    },
+    "/workspaces/{workspaceId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Members authorized to read and collaborate on the shared workspace."
+    },
+    "/workspaces/{workspaceId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/WorkspaceTask" },
+      "description": "Synchronized tasks and quests for the workspace."
+    },
+    "/workspaces/{workspaceId}/contributions/{contribId}": {
+      "schema": { "$ref": "#/entities/WorkspaceContribution" },
+      "description": "Synchronized custom CSV datasets and written notes added by members."
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "G7 Gold–OFDI Research Control Center",
+  "description": "Centre de contrôle économétrique et gestion de recherche pour l'étude des fluctuations du prix de l'or et des IDE sortants (OFDI) dans les pays du G7 (2007–2025).",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

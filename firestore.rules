@@ -1,0 +1,330 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net: Deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerUid(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 64 && code.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidMemberSlot(slot) {
+      return slot is string && slot in ['ono', 'luca', 'ethan', 'via', 'groupe'];
+    }
+
+    function isWorkspaceMember(workspaceId) {
+      return isVerified() && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid));
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isVerified() && get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserWorkspaceLink(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'title', 'role', 'memberSlot', 'inviteCode', 'joinedAt'])
+        && data.keys().hasOnly(['workspaceId', 'title', 'role', 'memberSlot', 'inviteCode', 'joinedAt'])
+        && data.workspaceId == workspaceId
+        && isValidId(data.workspaceId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 150
+        && data.role is string && data.role in ['owner', 'member']
+        && isValidMemberSlot(data.memberSlot)
+        && isValidInviteCode(data.inviteCode)
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidSharedWorkspace(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'decisions', 'studioConfig', 'coreAnalysisValidated',
+          'orphanAssignments', 'resolvedAlarmIds', 'alarmNotes', 'manualGoldOverrides',
+          'updatedByUid', 'updatedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'decisions', 'studioConfig', 'coreAnalysisValidated',
+          'orphanAssignments', 'resolvedAlarmIds', 'alarmNotes', 'manualGoldOverrides',
+          'updatedByUid', 'updatedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 150
+        && data.decisions is map
+        && data.decisions.keys().hasOnly(['primaryOfdiSource', 'scopeMode', 'fxControlMode', 'standardizeFxToForeignPerUsd'])
+        && data.studioConfig is map
+        && data.studioConfig.keys().hasOnly([
+          'paperTitle', 'subtitle', 'universityName', 'customOralNote',
+          'customPaperNote', 'preferredControl', 'excludePartial2023Ma', 'exportLanguage'
+        ])
+        && data.coreAnalysisValidated is map
+        && data.coreAnalysisValidated.keys().hasOnly(['ono', 'luca', 'ethan', 'via', 'groupe'])
+        && data.orphanAssignments is map
+        && data.orphanAssignments.keys().size() <= 10
+        && data.resolvedAlarmIds is list
+        && data.resolvedAlarmIds.size() <= 30
+        && (data.resolvedAlarmIds.size() == 0 || data.resolvedAlarmIds[0] is string)
+        && data.alarmNotes is map
+        && data.alarmNotes.keys().size() <= 30
+        && data.manualGoldOverrides is map
+        && data.manualGoldOverrides.keys().size() <= 30
+        && data.updatedByUid == request.auth.uid
+        && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceInvite(data, workspaceId, inviteCode) {
+      return data.keys().hasAll(['code', 'workspaceId', 'createdBy', 'active', 'createdAt'])
+        && data.keys().hasOnly(['code', 'workspaceId', 'createdBy', 'active', 'createdAt'])
+        && data.code == inviteCode
+        && isValidInviteCode(data.code)
+        && data.workspaceId == workspaceId
+        && isValidId(data.workspaceId)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.active is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWorkspaceMember(data, memberUid) {
+      return data.keys().hasAll(['uid', 'displayName', 'memberSlot', 'role', 'inviteCode', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'memberSlot', 'role', 'inviteCode', 'joinedAt', 'updatedAt'])
+        && data.uid == memberUid
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidMemberSlot(data.memberSlot)
+        && data.role is string && data.role in ['owner', 'member']
+        && isValidInviteCode(data.inviteCode)
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceTask(data, taskId) {
+      return data.keys().hasAll(['id', 'phase', 'title', 'description', 'owner', 'status', 'orderIndex', 'isCustom', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'phase', 'title', 'description', 'owner', 'status', 'orderIndex', 'targetTab', 'actionLabel', 'isCustom', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.id == taskId
+        && isValidId(data.id)
+        && data.phase is string && data.phase in ['cadrage', 'collecte', 'econometrie', 'extensions', 'redaction']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.description is string && data.description.size() <= 1500
+        && isValidMemberSlot(data.owner)
+        && data.status is string && data.status in ['todo', 'in_progress', 'done', 'blocked']
+        && data.orderIndex is number
+        && (!('targetTab' in data) || (data.targetTab is string && data.targetTab.size() <= 30))
+        && (!('actionLabel' in data) || (data.actionLabel is string && data.actionLabel.size() <= 80))
+        && data.isCustom is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceContribution(data, contribId) {
+      return data.keys().hasAll([
+          'id', 'kind', 'memberSlot', 'authorUid', 'authorName', 'name', 'unit',
+          'applyMode', 'points', 'content', 'includeInPaper', 'analysisValidated',
+          'analysisValidatedAt', 'createdAtIso', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'kind', 'memberSlot', 'authorUid', 'authorName', 'name', 'unit',
+          'applyMode', 'points', 'content', 'includeInPaper', 'analysisValidated',
+          'analysisValidatedAt', 'createdAtIso', 'createdAt', 'updatedAt'
+        ])
+        && data.id == contribId
+        && isValidId(data.id)
+        && data.kind is string && data.kind in ['dataset', 'note']
+        && isValidMemberSlot(data.memberSlot)
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && data.unit is string && data.unit.size() <= 40
+        && data.applyMode is string && data.applyMode in ['supplemental_chart', 'gold_override', 'ma_deals', 'note']
+        && data.points is list
+        && data.points.size() <= 100
+        && (data.points.size() == 0 || data.points[0] is map)
+        && data.content is string && data.content.size() <= 5000
+        && data.includeInPaper is bool
+        && data.analysisValidated is bool
+        && data.analysisValidatedAt is string && data.analysisValidatedAt.size() <= 40
+        && data.createdAtIso is string && data.createdAtIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Private per-user index of joined workspaces
+    match /users/{userId}/workspaces/{workspaceId} {
+      allow get: if isValidId(userId) && isValidId(workspaceId) && isOwnerUid(userId);
+      allow list: if isValidId(userId) && isOwnerUid(userId) && existing().workspaceId is string;
+      allow create: if isValidId(userId)
+        && isValidId(workspaceId)
+        && isOwnerUid(userId)
+        && isValidUserWorkspaceLink(incoming(), workspaceId)
+        && incoming().joinedAt == request.time
+        && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(userId));
+      allow update: if isValidId(userId)
+        && isValidId(workspaceId)
+        && isOwnerUid(userId)
+        && isValidUserWorkspaceLink(incoming(), workspaceId)
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().role == existing().role
+        && incoming().inviteCode == existing().inviteCode
+        && incoming().joinedAt == existing().joinedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['memberSlot', 'title']);
+      allow delete: if isValidId(userId) && isValidId(workspaceId) && isOwnerUid(userId);
+    }
+
+    // Shared Research Workspace (No blanket list!)
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+      allow create: if isValidId(workspaceId)
+        && isVerified()
+        && isValidSharedWorkspace(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid));
+      allow update: if isValidId(workspaceId)
+        && isWorkspaceMember(workspaceId)
+        && isValidSharedWorkspace(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'decisions', 'studioConfig', 'coreAnalysisValidated',
+          'orphanAssignments', 'resolvedAlarmIds', 'alarmNotes',
+          'manualGoldOverrides', 'updatedByUid', 'updatedByName', 'updatedAt'
+        ]);
+      allow delete: if isValidId(workspaceId) && isWorkspaceOwner(workspaceId);
+
+      // Invite Tokens (get only by exact secret code; no list scraping!)
+      match /invites/{inviteCode} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidInviteCode(inviteCode);
+        allow create: if isValidId(workspaceId)
+          && isValidInviteCode(inviteCode)
+          && isVerified()
+          && isValidWorkspaceInvite(incoming(), workspaceId, inviteCode)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && (
+            getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid
+            || isWorkspaceOwner(workspaceId)
+          );
+        allow update: if isValidId(workspaceId)
+          && isValidInviteCode(inviteCode)
+          && isWorkspaceOwner(workspaceId)
+          && isValidWorkspaceInvite(incoming(), workspaceId, inviteCode)
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['active']);
+        allow delete: if isValidId(workspaceId) && isValidInviteCode(inviteCode) && isWorkspaceOwner(workspaceId);
+      }
+
+      // Workspace Members
+      match /members/{memberUid} {
+        allow get: if isValidId(workspaceId) && isValidId(memberUid) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId) && existing().uid is string;
+        allow create: if isValidId(workspaceId)
+          && isValidId(memberUid)
+          && isOwnerUid(memberUid)
+          && isValidWorkspaceMember(incoming(), memberUid)
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (incoming().role == 'owner'
+              && getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid)
+            || (incoming().role == 'member'
+              && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteCode))
+              && get(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteCode)).data.active == true)
+          );
+        allow update: if isValidId(workspaceId)
+          && isValidId(memberUid)
+          && isOwnerUid(memberUid)
+          && isWorkspaceMember(workspaceId)
+          && isValidWorkspaceMember(incoming(), memberUid)
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().inviteCode == existing().inviteCode
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'memberSlot', 'updatedAt']);
+        allow delete: if isValidId(workspaceId) && isValidId(memberUid) && (isOwnerUid(memberUid) || isWorkspaceOwner(workspaceId));
+      }
+
+      // Synchronized Tasks
+      match /tasks/{taskId} {
+        allow get: if isValidId(workspaceId) && isValidId(taskId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId) && existing().id is string;
+        allow create: if isValidId(workspaceId)
+          && isValidId(taskId)
+          && isWorkspaceMember(workspaceId)
+          && isValidWorkspaceTask(incoming(), taskId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(workspaceId)
+          && isValidId(taskId)
+          && isWorkspaceMember(workspaceId)
+          && isValidWorkspaceTask(incoming(), taskId)
+          && incoming().id == existing().id
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'phase', 'title', 'description', 'owner', 'status',
+            'orderIndex', 'targetTab', 'actionLabel', 'updatedAt'
+          ]);
+        allow delete: if isValidId(workspaceId) && isValidId(taskId) && isWorkspaceMember(workspaceId);
+      }
+
+      // Synchronized Member CSV Datasets & Written Notes
+      match /contributions/{contribId} {
+        allow get: if isValidId(workspaceId) && isValidId(contribId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId) && existing().id is string;
+        allow create: if isValidId(workspaceId)
+          && isValidId(contribId)
+          && isWorkspaceMember(workspaceId)
+          && isValidWorkspaceContribution(incoming(), contribId)
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(workspaceId)
+          && isValidId(contribId)
+          && isWorkspaceMember(workspaceId)
+          && isValidWorkspaceContribution(incoming(), contribId)
+          && incoming().id == existing().id
+          && incoming().authorUid == existing().authorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'analysisValidated', 'analysisValidatedAt', 'includeInPaper', 'updatedAt'
+          ]);
+        allow delete: if isValidId(workspaceId) && isValidId(contribId) && isWorkspaceMember(workspaceId);
+      }
+    }
+  }
+}

@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    color: #1c1917;
+    background-color: #e6dad1;
+    color-scheme: light;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes futuristicDossierOpen {
+  0% {
+    opacity: 0;
+    transform: perspective(1100px) translateY(18px) rotateX(2.2deg) scale(0.982);
+    filter: blur(2px);
+  }
+  65% {
+    opacity: 1;
+    transform: perspective(1100px) translateY(-2px) rotateX(-0.3deg) scale(1.003);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1100px) translateY(0) rotateX(0deg) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes futuristicMemberReveal {
+  0% {
+    opacity: 0;
+    transform: translateX(16px) scale(0.988);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes futuristicBeamSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-100%);
+  }
+  20% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(220%);
+  }
+}
+
+.futuristic-dossier-open {
+  animation: futuristicDossierOpen 440ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: top center;
+}
+
+.futuristic-member-open {
+  animation: futuristicMemberReveal 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.futuristic-beam-track {
+  position: relative;
+  overflow: hidden;
+}
+
+.futuristic-beam-track::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 42%;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #ea580c, #fdba74, transparent);
+  animation: futuristicBeamSweep 680ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.futuristic-folder-tab {
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms ease;
+}
+
+.futuristic-folder-tab:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 22px -10px rgba(234, 88, 12, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
