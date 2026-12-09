@@ -29,6 +29,10 @@ export default defineConfig(() => {
           if (fs.existsSync(dupAiStudioAssets)) {
             fs.rmSync(dupAiStudioAssets, {recursive: true, force: true});
           }
+          const dupUploadsAssets = path.resolve(distDir, 'assets/uploads');
+          if (fs.existsSync(dupUploadsAssets)) {
+            fs.rmSync(dupUploadsAssets, {recursive: true, force: true});
+          }
         },
       },
     ],

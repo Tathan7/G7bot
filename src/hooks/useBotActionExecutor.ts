@@ -21,6 +21,7 @@ import {
   downloadPresentationPptx,
   triggerDownloadMasterCsv,
 } from '../utils/documentEngine';
+import type { StoredCustomUploadedData } from '../utils/customUploadedDataStorage';
 import { parseCustomCsvOrText } from '../utils/robotEngine';
 import {
   syncAddDataset,
@@ -46,6 +47,7 @@ interface UseBotActionExecutorParams {
   resolvedAlarmIds: string[];
   alarmNotes: Record<string, string>;
   workspaceData: WorkspaceApiResponse | null;
+  customUploadedData?: StoredCustomUploadedData | null;
   syncContextRef: React.RefObject<{ workspace: ActiveWorkspaceLink | null; slot: TeamMemberOwner }>;
   setLanguage: (lang: LanguageCode) => void;
   setUiMode: (mode: UiMode) => void;
@@ -76,6 +78,7 @@ export function useBotActionExecutor(params: UseBotActionExecutorParams) {
     resolvedAlarmIds,
     alarmNotes,
     workspaceData,
+    customUploadedData,
     syncContextRef,
     setLanguage,
     setUiMode,
@@ -353,16 +356,21 @@ export function useBotActionExecutor(params: UseBotActionExecutorParams) {
           );
           const kind = act.exportKind ?? 'pptx';
           if (kind === 'pptx' || kind === 'all_bundle') {
-            await downloadPresentationPptx(
+            const pptRes = await downloadPresentationPptx(
               workspaceData,
               nextDecisions,
               nextGold,
               nextStudio,
               snap,
               nextMemberData,
-              nextLang
+              nextLang,
+              customUploadedData
             );
-            labels.push('PowerPoint (.pptx) downloaded');
+            labels.push(
+              pptRes.usedCustomData
+                ? `Le PPT a été généré avec vos données importées (${pptRes.rowCount} lignes)`
+                : 'PowerPoint (.pptx) downloaded (default data)'
+            );
           }
           if (kind === 'paper_doc' || kind === 'all_bundle') {
             downloadPaperAsWordDoc(
@@ -437,6 +445,7 @@ export function useBotActionExecutor(params: UseBotActionExecutorParams) {
       resolvedAlarmIds,
       alarmNotes,
       workspaceData,
+      customUploadedData,
       syncContextRef,
       setLanguage,
       setUiMode,

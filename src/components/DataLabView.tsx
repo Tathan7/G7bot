@@ -13,6 +13,7 @@ import { COUNTRY_META } from '../data/projectBlueprint';
 import { TRANSLATIONS } from '../i18n/translations';
 import { ViewSkeleton } from './shared/ViewSkeleton';
 import { LazyResearchAssetsPanel } from './shared/LazyResearchAssetsPanel';
+import { EconometricsLabPanel } from './EconometricsLabPanel';
 
 interface DataLabViewProps {
   language: LanguageCode;
@@ -39,6 +40,7 @@ export const DataLabView: React.FC<DataLabViewProps> = ({
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
   const [pasteText, setPasteText] = useState('');
   const [pasteError, setPasteError] = useState<string | null>(null);
+  const [excelExporting, setExcelExporting] = useState(false);
 
   if (!data) {
     return (
@@ -83,6 +85,7 @@ export const DataLabView: React.FC<DataLabViewProps> = ({
       'Year',
       'Gold_USD_oz',
       'ln_Gold',
+      'Delta_ln_Gold_pct',
       'DFII10',
       'BAA10Y',
       'T10Y2Y',
@@ -99,10 +102,15 @@ export const DataLabView: React.FC<DataLabViewProps> = ({
       ]),
     ];
     const lines = [headers.join(',')];
+    let prevLnGold: number | null = null;
 
     for (const y of data.years) {
       const gold = getGold(y);
-      const lnGold = gold !== null && gold > 0 ? Math.log(gold).toFixed(6) : 'n/a';
+      const lnGoldNum = gold !== null && gold > 0 ? Math.log(gold) : null;
+      const lnGold = lnGoldNum !== null ? lnGoldNum.toFixed(6) : 'n/a';
+      const deltaLnGoldPct =
+        lnGoldNum !== null && prevLnGold !== null ? ((lnGoldNum - prevLnGold) * 100).toFixed(6) : 'n/a';
+      if (lnGoldNum !== null) prevLnGold = lnGoldNum;
       const m = data.localCsv.macro.annual[y] ?? {};
       const eurRaw = m.DEXUSEU ?? null;
       const gbpRaw = data.external.dexusuk.annual[y] ?? null;
@@ -113,6 +121,7 @@ export const DataLabView: React.FC<DataLabViewProps> = ({
         String(y),
         gold !== null ? gold.toFixed(4) : 'n/a',
         lnGold,
+        deltaLnGoldPct,
         m.DFII10 !== null && m.DFII10 !== undefined ? m.DFII10.toFixed(4) : 'n/a',
         m.BAA10Y !== null && m.BAA10Y !== undefined ? m.BAA10Y.toFixed(4) : 'n/a',
         m.T10Y2Y !== null && m.T10Y2Y !== undefined ? m.T10Y2Y.toFixed(4) : 'n/a',
@@ -159,6 +168,33 @@ export const DataLabView: React.FC<DataLabViewProps> = ({
     a.download = 'G7_Gold_OFDI_Master_2007_2025.csv';
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleExportMasterExcel = async () => {
+    setExcelExporting(true);
+    try {
+      const res = await fetch('/api/econometrics/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sourceType: 'workspace_master',
+          primaryOfdiSource: decisions.primaryOfdiSource,
+          manualGoldOverrides,
+        }),
+      });
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'G7_Analyses_Econometriques_vs_Claude.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } finally {
+      setExcelExporting(false);
+    }
   };
 
   const handleCopyCountryTsv = async () => {
@@ -245,6 +281,15 @@ export const DataLabView: React.FC<DataLabViewProps> = ({
             >
               <Download className="w-3.5 h-3.5" />
               <span>{t.datalab.downloadMaster}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExportMasterExcel()}
+              disabled={excelExporting}
+              className="px-4 py-2 text-xs font-bold bg-emerald-700 text-white rounded-lg hover:bg-emerald-600 disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>{excelExporting ? 'Export...' : 'Exporter Excel (tests)'}</span>
             </button>
           </div>
         </div>
@@ -599,6 +644,11 @@ export const DataLabView: React.FC<DataLabViewProps> = ({
           </div>
         </div>
       )}
+
+      <EconometricsLabPanel
+        primaryOfdiSource={decisions.primaryOfdiSource}
+        manualGoldOverrides={manualGoldOverrides}
+      />
 
       <LazyResearchAssetsPanel language={language} />
     </div>

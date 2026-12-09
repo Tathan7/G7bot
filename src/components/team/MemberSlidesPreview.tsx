@@ -2,12 +2,15 @@ import React, { useState } from 'react';
 import { Presentation } from 'lucide-react';
 import type { LanguageCode } from '../../types/research';
 import { TRANSLATIONS } from '../../i18n/translations';
-import type { MemberSlidePreviewSpec } from '../../utils/documentEngine';
+import type {
+  MemberSlidePreviewSpec,
+  PptxGenerationResult,
+} from '../../utils/documentEngine';
 
 interface MemberSlidesPreviewProps {
   language: LanguageCode;
   memberSlides: MemberSlidePreviewSpec[];
-  onDownloadPptx: () => Promise<void>;
+  onDownloadPptx: () => Promise<PptxGenerationResult | void>;
 }
 
 export const MemberSlidesPreview: React.FC<MemberSlidesPreviewProps> = React.memo(
@@ -16,15 +19,19 @@ export const MemberSlidesPreview: React.FC<MemberSlidesPreviewProps> = React.mem
     const [pptMsg, setPptMsg] = useState<string | null>(null);
 
     const handleDownload = async () => {
-      await onDownloadPptx();
-      setPptMsg(
-        language === 'fr'
-          ? 'PowerPoint complet (.pptx) téléchargé avec tes slides !'
-          : language === 'zh'
-          ? '已下载包含你所有最新内容的完整 PPT (.pptx)！'
-          : 'Full PowerPoint (.pptx) downloaded with your slides!'
-      );
-      setTimeout(() => setPptMsg(null), 3500);
+      const result = await onDownloadPptx();
+      if (result && result.usedCustomData) {
+        setPptMsg(`Le PPT a été généré avec vos données importées (${result.rowCount} lignes)`);
+      } else {
+        setPptMsg(
+          language === 'fr'
+            ? 'Le PPT a été généré avec les données par défaut (aucun fichier importé)'
+            : language === 'zh'
+            ? '已使用默认数据生成包含你所有最新内容的完整 PPT (.pptx)！'
+            : 'PowerPoint (.pptx) generated with default dataset (no custom file imported).'
+        );
+      }
+      setTimeout(() => setPptMsg(null), 4000);
     };
 
     return (

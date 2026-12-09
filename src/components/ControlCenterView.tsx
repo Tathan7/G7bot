@@ -16,6 +16,7 @@ import type {
 } from '../types/research';
 import { computeStudioSnapshot } from '../utils/documentEngine';
 import { buildRobotDiagnostics } from '../utils/robotEngine';
+import type { StoredCustomUploadedData } from '../utils/customUploadedDataStorage';
 import type { MemberSubTab } from './TeamMembersView';
 import { MemberFoldersGrid } from './control-center/MemberFoldersGrid';
 import { DeliverablesEngineBanner } from './control-center/DeliverablesEngineBanner';
@@ -48,6 +49,7 @@ interface ControlCenterViewProps {
   onOpenMemberTab: (member: TeamMemberOwner, subTab?: MemberSubTab) => void;
   onAskAiTask: (task: ProjectTask) => void;
   onOpenAssistant: (prompt?: string) => void;
+  customUploadedData?: StoredCustomUploadedData | null;
 }
 
 export const ControlCenterView: React.FC<ControlCenterViewProps> = ({
@@ -75,6 +77,7 @@ export const ControlCenterView: React.FC<ControlCenterViewProps> = ({
   onOpenMemberTab,
   onAskAiTask,
   onOpenAssistant,
+  customUploadedData,
 }) => {
   const snapshot = useMemo(
     () =>
@@ -159,6 +162,7 @@ export const ControlCenterView: React.FC<ControlCenterViewProps> = ({
         manualGoldOverrides={manualGoldOverrides}
         studioConfig={studioConfig}
         memberData={memberData}
+        customUploadedData={customUploadedData}
       />
 
       <RobotVsNeedsPanel

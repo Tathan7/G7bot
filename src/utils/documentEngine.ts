@@ -15,6 +15,11 @@ import type {
 import { COUNTRY_META, EMPTY_MEMBER_DATA } from '../data/projectBlueprint';
 import { computeCorrelation, runCountryEconometrics } from './econometrics';
 import { analyzeCustomSeries, type CustomSeriesAnalytics } from './robotEngine';
+import {
+  loadCustomUploadedData,
+  type StoredCustomUploadedData,
+} from './customUploadedDataStorage';
+import { mergeCustomUploadedDataIntoWorkspace } from './customPptxDataAdapter';
 
 export interface SectorSummaryRow {
   country: 'CAN' | 'USA' | 'JPN';
@@ -979,6 +984,13 @@ export function downloadPaperAsWordDoc(
   URL.revokeObjectURL(url);
 }
 
+export interface PptxGenerationResult {
+  usedCustomData: boolean;
+  rowCount: number;
+  insertedRowsCount: number;
+  fileName: string | null;
+}
+
 export async function downloadPresentationPptx(
   data: WorkspaceApiResponse | null,
   decisions: ProjectDecisions,
@@ -986,9 +998,42 @@ export async function downloadPresentationPptx(
   studioConfig: StudioConfig,
   snapshot: StudioSnapshot,
   memberData: MemberDataMap = EMPTY_MEMBER_DATA,
-  appLanguage: LanguageCode = 'en'
-) {
+  appLanguage: LanguageCode = 'en',
+  customUploadedData?: StoredCustomUploadedData | null
+): Promise<PptxGenerationResult> {
   const docLang: LanguageCode = studioConfig.exportLanguage === 'app' ? appLanguage : 'en';
+
+  const resolvedCustom =
+    customUploadedData === undefined ? loadCustomUploadedData() : customUploadedData;
+  const { effectiveData, info: customInfo } = mergeCustomUploadedDataIntoWorkspace(
+    data,
+    resolvedCustom
+  );
+  const activeData = effectiveData ?? data;
+  const activeSnap =
+    customInfo && (customInfo.matchedG7Count > 0 || customInfo.matchedGoldCount > 0)
+      ? (() => {
+          const effectiveStudioConfig =
+            activeData && activeData.localCsv.macro.totalRows === 0
+              ? { ...studioConfig, preferredControl: 'none' as const }
+              : studioConfig;
+          const recomp = computeStudioSnapshot(
+            activeData,
+            decisions,
+            manualGoldOverrides,
+            [],
+            effectiveStudioConfig,
+            memberData
+          );
+          return {
+            ...snapshot,
+            g7Results: recomp.g7Results,
+            predictiveCountries: recomp.predictiveCountries,
+            reverseCountries: recomp.reverseCountries,
+            cointegratedCountries: recomp.cointegratedCountries,
+          };
+        })()
+      : snapshot;
 
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_WIDE';
@@ -1006,11 +1051,14 @@ export async function downloadPresentationPptx(
   const extraSlidesData = (['ono', 'luca', 'ethan', 'via', 'groupe'] as const).flatMap((owner) => {
     const contrib = memberData[owner];
     if (!contrib || (contrib.datasets.length === 0 && contrib.notes.length === 0)) return [];
-    return [{ owner, contrib, analytics: snapshot.memberAnalytics[owner] ?? [] }];
+    return [{ owner, contrib, analytics: activeSnap.memberAnalytics[owner] ?? [] }];
   });
-  const totalSlides = 10 + extraSlidesData.length;
+  const customSlidesCount = customInfo ? (customInfo.chartSeries.length > 0 ? 2 : 1) : 0;
+  const totalSlides = 10 + customSlidesCount + extraSlidesData.length;
+  let slideCounter = 1;
 
-  const addHeaderFooter = (slide: PptxGenJS.Slide, title: string, num: number) => {
+  const addHeaderFooter = (slide: PptxGenJS.Slide, title: string, num?: number) => {
+    const resolvedNum = num ?? ++slideCounter;
     slide.background = { color: BG_SAND };
     slide.addShape(pptx.ShapeType.rect, {
       x: 0,
@@ -1036,7 +1084,7 @@ export async function downloadPresentationPptx(
       color: PEACH,
       fontFace: 'Arial',
     });
-    slide.addText(`Slide ${num}/${totalSlides}`, {
+    slide.addText(`Slide ${resolvedNum}/${totalSlides}`, {
       x: 11.6,
       y: 0.24,
       w: 1.2,
@@ -1062,7 +1110,7 @@ export async function downloadPresentationPptx(
   s1.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 0.35, h: 7.5, fill: { color: ORANGE } });
   s1.addText('SHANDONG UNIVERSITY · ORAL PRESENTATION', {
     x: 0.85,
-    y: 0.9,
+    y: 0.75,
     w: 11.5,
     h: 0.4,
     fontSize: 13,
@@ -1071,21 +1119,35 @@ export async function downloadPresentationPptx(
   });
   s1.addText(studioConfig.paperTitle, {
     x: 0.85,
-    y: 1.55,
+    y: 1.35,
     w: 11.6,
-    h: 1.7,
+    h: 1.6,
     fontSize: 28,
     bold: true,
     color: 'FFFFFF',
   });
   s1.addText(studioConfig.subtitle, {
     x: 0.85,
-    y: 3.4,
+    y: 3.1,
     w: 11.5,
     h: 0.5,
     fontSize: 15,
     color: PEACH,
   });
+  if (customInfo) {
+    s1.addText(
+      `Imported Dataset Active: ${customInfo.fileName} (${customInfo.sheetName} · ${customInfo.rowCount} rows)`,
+      {
+        x: 0.85,
+        y: 3.7,
+        w: 11.5,
+        h: 0.35,
+        fontSize: 11.5,
+        bold: true,
+        color: '86EFAC',
+      }
+    );
+  }
   s1.addShape(pptx.ShapeType.roundRect, {
     x: 0.85,
     y: 4.35,
@@ -1123,7 +1185,129 @@ export async function downloadPresentationPptx(
     }
   );
 
-  // SLIDE 2: Research Question & Channels
+  // CUSTOM IMPORTED DATA SLIDES (inserted right after Cover when user imported a CSV/Excel file)
+  if (customInfo) {
+    const tcCustom = (text: string): PptxGenJS.TableCell => ({ text });
+    const sCustomTable = pptx.addSlide();
+    addHeaderFooter(
+      sCustomTable,
+      docLang === 'fr'
+        ? `Données Importées : ${customInfo.fileName} (${customInfo.rowCount} lignes)`
+        : `Imported User Dataset: ${customInfo.fileName} (${customInfo.rowCount} rows)`
+    );
+
+    const visibleCols = customInfo.headers.slice(0, 7);
+    const previewRows = customInfo.rows.slice(0, 12);
+    const customTableRows: PptxGenJS.TableRow[] = [
+      visibleCols.map((h) => ({
+        text: h.slice(0, 22),
+        options: { bold: true, fill: { color: BG_DARK }, color: PEACH },
+      })),
+      ...previewRows.map((row): PptxGenJS.TableRow =>
+        visibleCols.map((h) => {
+          const val = row[h];
+          if (val === null || val === undefined || val === '') return tcCustom('—');
+          if (typeof val === 'number') {
+            return tcCustom(Number.isInteger(val) ? String(val) : val.toFixed(2));
+          }
+          return tcCustom(String(val).slice(0, 20));
+        })
+      ),
+    ];
+
+    const colWidth = Number((12.2 / Math.max(1, visibleCols.length)).toFixed(2));
+    sCustomTable.addTable(customTableRows, {
+      x: 0.55,
+      y: 1.15,
+      w: 12.2,
+      colW: visibleCols.map(() => colWidth),
+      fontSize: 9.5,
+      color: INK,
+      border: { pt: 1, color: 'A8A29E' },
+      fill: { color: 'E6DAD1' },
+      rowH: 0.4,
+    });
+
+    const statsSummary = customInfo.stats
+      .filter((st) => st.numericCount > 0 && !st.isYearCandidate)
+      .slice(0, 4)
+      .map(
+        (st) =>
+          `${st.column}: Moy=${st.mean !== null ? st.mean.toFixed(2) : '—'} | Min=${st.min !== null ? st.min.toFixed(2) : '—'} | Max=${st.max !== null ? st.max.toFixed(2) : '—'}`
+      )
+      .join('   •   ');
+
+    sCustomTable.addText(
+      `Onglet: "${customInfo.sheetName}" · ${customInfo.rowCount} lignes totales (${previewRows.length} affichées) · ${customInfo.headers.length} colonnes` +
+        (statsSummary ? `\n${statsSummary}` : ''),
+      {
+        x: 0.55,
+        y: 6.45,
+        w: 12.2,
+        h: 0.55,
+        fontSize: 10,
+        bold: true,
+        color: ORANGE_DEEP,
+      }
+    );
+
+    if (customInfo.chartSeries.length > 0) {
+      const sCustomChart = pptx.addSlide();
+      addHeaderFooter(
+        sCustomChart,
+        docLang === 'fr'
+          ? `Graphiques générés depuis votre fichier (${customInfo.sheetName})`
+          : `Charts Generated from Imported File (${customInfo.sheetName})`
+      );
+
+      const primarySeries = customInfo.chartSeries[0];
+      const secondarySeries = customInfo.chartSeries[1] ?? primarySeries;
+
+      sCustomChart.addChart(
+        pptx.ChartType.line,
+        [
+          {
+            name: primarySeries.name,
+            labels: primarySeries.labels,
+            values: primarySeries.values,
+          },
+        ],
+        {
+          x: 0.55,
+          y: 1.25,
+          w: 6.0,
+          h: 5.3,
+          chartColors: [ORANGE],
+          showLegend: true,
+          showTitle: true,
+          title: `${primarySeries.name} (${customInfo.fileName})`,
+        }
+      );
+
+      sCustomChart.addChart(
+        pptx.ChartType.bar,
+        [
+          {
+            name: secondarySeries.name,
+            labels: secondarySeries.labels,
+            values: secondarySeries.values,
+          },
+        ],
+        {
+          x: 6.8,
+          y: 1.25,
+          w: 5.95,
+          h: 5.3,
+          chartColors: [BG_DARK],
+          showLegend: true,
+          showTitle: true,
+          title: `${secondarySeries.name} (Comparaison)`,
+        }
+      );
+    }
+  }
+
+  // SLIDE: Research Question & Channels
   const s2 = pptx.addSlide();
   addHeaderFooter(
     s2,
@@ -1131,8 +1315,7 @@ export async function downloadPresentationPptx(
       ? '1. Question de Recherche & Canaux Économiques'
       : docLang === 'zh'
       ? '1. 研究问题与经济传导渠道'
-      : '1. Research Question & Economic Channels',
-    2
+      : '1. Research Question & Economic Channels'
   );
   s2.addShape(pptx.ShapeType.roundRect, {
     x: 0.55,
@@ -1183,9 +1366,9 @@ export async function downloadPresentationPptx(
 
   const tc = (text: string): PptxGenJS.TableCell => ({ text });
 
-  // SLIDE 3: Data Audit & Integrity (4 Members)
+  // SLIDE: Data Audit & Integrity (4 Members + User Upload)
   const s3 = pptx.addSlide();
-  addHeaderFooter(s3, '2. Data Architecture & Quality Audit (Parts 1–4)', 3);
+  addHeaderFooter(s3, '2. Data Architecture & Quality Audit (Parts 1–4)');
   const auditRows: PptxGenJS.TableRow[] = [
     [
       { text: 'Stream & Owner', options: { bold: true, fill: { color: BG_DARK }, color: PEACH } },
@@ -1193,6 +1376,20 @@ export async function downloadPresentationPptx(
       { text: 'Coverage', options: { bold: true, fill: { color: BG_DARK }, color: PEACH } },
       { text: 'Strict Audit Decision', options: { bold: true, fill: { color: BG_DARK }, color: PEACH } },
     ],
+    ...(customInfo
+      ? [
+          [
+            tc('User Upload'),
+            tc(`${customInfo.fileName} (${customInfo.sheetName})`),
+            tc(`${customInfo.rowCount} rows`),
+            tc(
+              customInfo.matchedG7Count + customInfo.matchedGoldCount > 0
+                ? `Active custom series applied (${customInfo.matchedG7Count} OFDI + ${customInfo.matchedGoldCount} Gold points).`
+                : `Active custom file integrated (${customInfo.headers.length} columns).`
+            ),
+          ],
+        ]
+      : []),
     [tc('Part 1 · OnO'), tc('World Bank BM.KLT.DINV.CD.WD & NY.GDP.MKTP.CD'), tc('2007–2025 (19y)'), tc('Primary series (BPM6). Never splice with OECD 2013–2025.')],
     [tc('Part 4 · Mia'), tc('WB Pink Sheet Gold + FRED DFII10, BAA10Y, FX'), tc('2007–2025 (19y)'), tc('5,195 daily rows averaged; 1/DEXUSEU & 1/DEXUSUK inverted; June 2025 note.')],
     [tc('Part 2 · Luca'), tc('OECD Sectoral OFDI (Mining vs Manufacturing)'), tc('CAN/USA 11–25; JPN 14–25'), tc('Exclude Germany Mining (4 confidential missing years).')],
@@ -1200,19 +1397,19 @@ export async function downloadPresentationPptx(
   ];
   s3.addTable(auditRows, {
     x: 0.55,
-    y: 1.25,
+    y: 1.2,
     w: 12.2,
     colW: [1.9, 3.8, 2.0, 4.5],
-    fontSize: 11,
+    fontSize: 10.5,
     color: INK,
     border: { pt: 1, color: 'A8A29E' },
     fill: { color: 'E6DAD1' },
-    rowH: 0.9,
+    rowH: customInfo ? 0.78 : 0.9,
   });
 
-  // SLIDE 4: Methodology
+  // SLIDE: Methodology
   const s4 = pptx.addSlide();
-  addHeaderFooter(s4, '3. Econometric Methodology (Small Sample N = 19)', 4);
+  addHeaderFooter(s4, '3. Econometric Methodology (Small Sample N = 19)');
   s4.addShape(pptx.ShapeType.roundRect, {
     x: 0.55,
     y: 1.25,
@@ -1236,11 +1433,11 @@ export async function downloadPresentationPptx(
     { x: 0.65, y: 2.6, w: 12.0, h: 4.1, fontSize: 13.5, color: INK, lineSpacingMultiple: 1.45 }
   );
 
-  // SLIDE 5: Gold & G7 Chart
+  // SLIDE: Gold & G7 Chart (uses activeData & activeSnap!)
   const s5 = pptx.addSlide();
-  addHeaderFooter(s5, '4. Gold Price Trajectory & G7 OFDI Correlation Overview', 5);
-  const goldYears = (data?.years ?? []).filter(
-    (y) => resolveGoldPrice(data, manualGoldOverrides, y, memberData) !== null
+  addHeaderFooter(s5, '4. Gold Price Trajectory & G7 OFDI Correlation Overview');
+  const goldYears = (activeData?.years ?? []).filter(
+    (y) => resolveGoldPrice(activeData, manualGoldOverrides, y, memberData) !== null
   );
   if (goldYears.length > 0) {
     s5.addChart(
@@ -1250,7 +1447,7 @@ export async function downloadPresentationPptx(
           name: 'Gold (USD/oz)',
           labels: goldYears.map(String),
           values: goldYears.map((y) =>
-            Number((resolveGoldPrice(data, manualGoldOverrides, y, memberData) ?? 0).toFixed(2))
+            Number((resolveGoldPrice(activeData, manualGoldOverrides, y, memberData) ?? 0).toFixed(2))
           ),
         },
       ],
@@ -1262,18 +1459,20 @@ export async function downloadPresentationPptx(
         chartColors: [ORANGE],
         showLegend: false,
         showTitle: true,
-        title: 'Annual Gold Price (USD/oz, 2007–2025)',
+        title: customInfo && customInfo.matchedGoldCount > 0
+          ? `Gold Price (${customInfo.fileName})`
+          : 'Annual Gold Price (USD/oz, 2007–2025)',
       }
     );
   }
-  const g7Codes = data?.countries ?? ['USA', 'CAN', 'GBR', 'FRA', 'DEU', 'ITA', 'JPN'];
+  const g7Codes = activeData?.countries ?? ['USA', 'CAN', 'GBR', 'FRA', 'DEU', 'ITA', 'JPN'];
   s5.addChart(
     pptx.ChartType.bar,
     [
       {
         name: 'Corr(OFDI/GDP, ln Gold)',
         labels: [...g7Codes],
-        values: g7Codes.map((c) => Number((snapshot.g7Results[c]?.corrYX ?? 0).toFixed(3))),
+        values: g7Codes.map((c) => Number((activeSnap.g7Results[c]?.corrYX ?? 0).toFixed(3))),
       },
     ],
     {
@@ -1284,13 +1483,15 @@ export async function downloadPresentationPptx(
       chartColors: [BG_DARK],
       showLegend: false,
       showTitle: true,
-      title: 'Correlation: OFDI/GDP vs ln(Gold)',
+      title: customInfo && customInfo.matchedG7Count > 0
+        ? `Correlation: OFDI/GDP vs ln(Gold) (${customInfo.fileName})`
+        : 'Correlation: OFDI/GDP vs ln(Gold)',
     }
   );
 
-  // SLIDE 6: G7 Quantitative Results Table
+  // SLIDE: G7 Quantitative Results Table
   const s6 = pptx.addSlide();
-  addHeaderFooter(s6, `5. G7 Empirical Results (Baseline Control: ${studioConfig.preferredControl})`, 6);
+  addHeaderFooter(s6, `5. G7 Empirical Results (Baseline Control: ${studioConfig.preferredControl})`);
   const resRows: PptxGenJS.TableRow[] = [
     [
       { text: 'Country', options: { bold: true, fill: { color: BG_DARK }, color: PEACH } },
@@ -1302,7 +1503,7 @@ export async function downloadPresentationPptx(
       { text: 'CUSUM', options: { bold: true, fill: { color: BG_DARK }, color: PEACH } },
     ],
     ...g7Codes.map((c): PptxGenJS.TableRow => {
-      const r = snapshot.g7Results[c];
+      const r = activeSnap.g7Results[c];
       if (!r) return [tc(COUNTRY_META[c].nameEn), tc('n/a'), tc('n/a'), tc('n/a'), tc('n/a'), tc('n/a'), tc('n/a')];
       return [
         tc(`${COUNTRY_META[c].nameEn} (${c})`),
@@ -1327,12 +1528,12 @@ export async function downloadPresentationPptx(
     rowH: 0.68,
   });
 
-  // SLIDE 7: Eurozone Comparison vs Core
+  // SLIDE: Eurozone Comparison vs Core
   const s7 = pptx.addSlide();
-  addHeaderFooter(s7, '6. Core Resource/Finance vs. Eurozone Comparison (DE, FR, IT)', 7);
+  addHeaderFooter(s7, '6. Core Resource/Finance vs. Eurozone Comparison (DE, FR, IT)');
   const euroText = (['DEU', 'FRA', 'ITA'] as const)
     .map((c) => {
-      const r = snapshot.g7Results[c];
+      const r = activeSnap.g7Results[c];
       return `• ${COUNTRY_META[c].nameEn}: ${
         r
           ? `Corr r=${r.corrYX.toFixed(3)}, Gold → OFDI p=${r.grangerGoldToOfdi.pValue.toFixed(3)}, Bounds F=${r.ardl.boundsF.toFixed(2)} (${r.ardl.cointegrationVerdict})`
@@ -1342,7 +1543,7 @@ export async function downloadPresentationPptx(
     .join('\n');
   const coreText = (['USA', 'CAN', 'GBR', 'JPN'] as const)
     .map((c) => {
-      const r = snapshot.g7Results[c];
+      const r = activeSnap.g7Results[c];
       return `• ${COUNTRY_META[c].nameEn}: ${
         r
           ? `Corr r=${r.corrYX.toFixed(3)}, Gold → OFDI p=${r.grangerGoldToOfdi.pValue.toFixed(3)}, Bounds F=${r.ardl.boundsF.toFixed(2)} (${r.ardl.cointegrationVerdict})`
@@ -1358,16 +1559,16 @@ export async function downloadPresentationPptx(
   s7.addText('Eurozone Comparison Group (DEU, FRA, ITA)', { x: 7.1, y: 1.5, w: 5.4, h: 0.5, fontSize: 15, bold: true, color: BG_DARK });
   s7.addText(euroText, { x: 7.1, y: 2.15, w: 5.4, h: 4.1, fontSize: 12, color: INK, lineSpacingMultiple: 1.45 });
 
-  // SLIDE 8: Luca's Sectoral Channel
+  // SLIDE: Luca's Sectoral Channel
   const s8 = pptx.addSlide();
-  addHeaderFooter(s8, '7. Sectoral Channel (Luca · Part 2): Mining vs. Manufacturing', 8);
+  addHeaderFooter(s8, '7. Sectoral Channel (Luca · Part 2): Mining vs. Manufacturing');
   const secRows: PptxGenJS.TableRow[] = [
     [
       { text: 'Country & Window', options: { bold: true, fill: { color: BG_DARK }, color: PEACH } },
       { text: 'Mining OFDI vs ln(Gold)', options: { bold: true, fill: { color: BG_DARK }, color: PEACH } },
       { text: 'Manufacturing OFDI vs ln(Gold)', options: { bold: true, fill: { color: BG_DARK }, color: PEACH } },
     ],
-    ...snapshot.sectorResults.map((s): PptxGenJS.TableRow => [
+    ...activeSnap.sectorResults.map((s): PptxGenJS.TableRow => [
       tc(`${COUNTRY_META[s.country].nameEn} (${s.mining?.sampleRange ?? 'n/a'})`),
       tc(s.mining ? `r = ${s.mining.corrYX.toFixed(3)} (p = ${s.mining.corrYX_p.toFixed(3)}) | Granger p=${s.mining.grangerGoldToOfdi.pValue.toFixed(3)}` : 'n/a'),
       tc(s.mfg ? `r = ${s.mfg.corrYX.toFixed(3)} (p = ${s.mfg.corrYX_p.toFixed(3)}) | Granger p=${s.mfg.grangerGoldToOfdi.pValue.toFixed(3)}` : 'n/a'),
@@ -1386,22 +1587,22 @@ export async function downloadPresentationPptx(
     rowH: 1.0,
   });
 
-  // SLIDE 9: Ethan's M&A Channel
+  // SLIDE: Ethan's M&A Channel
   const s9 = pptx.addSlide();
-  addHeaderFooter(s9, '8. Corporate M&A Evidence & Drive Audit (Ethan · Part 3)', 9);
+  addHeaderFooter(s9, '8. Corporate M&A Evidence & Drive Audit (Ethan · Part 3)');
   s9.addText(
-    `• German Outbound M&A (${studioConfig.excludePartial2023Ma ? '2008–2022, N=' + snapshot.maSummary.n : '2008–2023, N=' + snapshot.maSummary.n}):\n` +
-      `   - Correlation Deal Count vs. ln(Gold): r = ${snapshot.maSummary.dealsCorrR.toFixed(3)} (p = ${snapshot.maSummary.dealsCorrP.toFixed(3)})\n` +
-      `   - Correlation Deal Value ($B) vs. ln(Gold): r = ${snapshot.maSummary.valueCorrR.toFixed(3)} (p = ${snapshot.maSummary.valueCorrP.toFixed(3)})\n\n` +
+    `• German Outbound M&A (${studioConfig.excludePartial2023Ma ? '2008–2022, N=' + activeSnap.maSummary.n : '2008–2023, N=' + activeSnap.maSummary.n}):\n` +
+      `   - Correlation Deal Count vs. ln(Gold): r = ${activeSnap.maSummary.dealsCorrR.toFixed(3)} (p = ${activeSnap.maSummary.dealsCorrP.toFixed(3)})\n` +
+      `   - Correlation Deal Value ($B) vs. ln(Gold): r = ${activeSnap.maSummary.valueCorrR.toFixed(3)} (p = ${activeSnap.maSummary.valueCorrP.toFixed(3)})\n\n` +
       '• Strict Data Hygiene & Excluded Files:\n' +
       '   - 2023 ("aout" partial 8 months) & KPMG rolling T3–T2 figures are excluded from annual regressions.\n' +
       '   - Barrick Gold SEC EDGAR 40-F (0 M&A deals), Agnico Eagle, and unreadable Japan BCG M&A files are documented and dropped.',
     { x: 0.65, y: 1.45, w: 12.0, h: 5.0, fontSize: 13.5, color: INK, lineSpacingMultiple: 1.4 }
   );
 
-  // SLIDE 10: Honest Conclusion
+  // SLIDE: Honest Conclusion
   const s10 = pptx.addSlide();
-  addHeaderFooter(s10, '9. Honest Conclusion & Oral Defense Takeaways', 10);
+  addHeaderFooter(s10, '9. Honest Conclusion & Oral Defense Takeaways');
   s10.addShape(pptx.ShapeType.roundRect, {
     x: 0.55,
     y: 1.35,
@@ -1412,16 +1613,16 @@ export async function downloadPresentationPptx(
   });
   s10.addText(
     `1. Predictive Power ("Helps Predict"): Gold price movements help predict OFDI/GDP at 10% in ${
-      snapshot.predictiveCountries.length > 0
-        ? snapshot.predictiveCountries.map((c) => COUNTRY_META[c].nameEn).join(', ')
+      activeSnap.predictiveCountries.length > 0
+        ? activeSnap.predictiveCountries.map((c) => COUNTRY_META[c].nameEn).join(', ')
         : 'none of the G7 countries in baseline'
     }.\n\n` +
       `2. Global Exogeneity Confirmed: Reverse predictability (OFDI → Gold) appears in ${
-        snapshot.reverseCountries.length === 0 ? 'zero countries' : snapshot.reverseCountries.join(', ')
+        activeSnap.reverseCountries.length === 0 ? 'zero countries' : activeSnap.reverseCountries.join(', ')
       }.\n\n` +
       `3. Long-Run Equilibrium: Supported at 5% Pesaran bounds in ${
-        snapshot.cointegratedCountries.length > 0
-          ? snapshot.cointegratedCountries.map((c) => COUNTRY_META[c].nameEn).join(', ')
+        activeSnap.cointegratedCountries.length > 0
+          ? activeSnap.cointegratedCountries.map((c) => COUNTRY_META[c].nameEn).join(', ')
           : 'none of the baseline G7 models'
       } (interpreted cautiously per Kripfganz & Schneider 2020 for N ≤ 19).\n\n` +
       `4. Takeaway: Gold acts as a global financial and commodity signal with heterogeneous country effects rather than a uniform driver.` +
@@ -1430,13 +1631,11 @@ export async function downloadPresentationPptx(
   );
 
   // BONUS SLIDES: Dynamic member custom datasets & notes!
-  extraSlidesData.forEach((item, idx) => {
-    const slideNum = 11 + idx;
+  extraSlidesData.forEach((item) => {
     const extraSlide = pptx.addSlide();
     addHeaderFooter(
       extraSlide,
-      `Bonus · Member Additions (${item.owner.toUpperCase()})`,
-      slideNum
+      `Bonus · Member Additions (${item.owner.toUpperCase()})`
     );
 
     const primaryDataset = item.analytics[0];
@@ -1495,4 +1694,14 @@ export async function downloadPresentationPptx(
   });
 
   await pptx.writeFile({ fileName: 'G7_Gold_OFDI_Presentation_Shandong.pptx' });
+  const defaultRowsCount =
+    activeData && activeData.years.length > 0
+      ? activeData.years.length * (activeData.countries.length || 7)
+      : 0;
+  return {
+    usedCustomData: Boolean(customInfo),
+    rowCount: customInfo?.rowCount ?? 0,
+    insertedRowsCount: customInfo ? customInfo.rowCount : defaultRowsCount,
+    fileName: customInfo?.fileName ?? null,
+  };
 }

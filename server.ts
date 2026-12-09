@@ -6,6 +6,38 @@ import path from 'path';
 import JSZip from 'jszip';
 import { registerTeamSyncRoutes } from './serverTeamSync.ts';
 import { registerAssistantRoutes } from './serverAssistant.ts';
+import { registerCustomFileRoutes } from './serverCustomFiles.ts';
+import { registerEconometricsRoutes } from './serverEconometrics.ts';
+import multer from 'multer';
+import XLSX from 'xlsx';
+
+const UPLOADS_DIR = path.resolve(process.cwd(), 'public', 'assets', 'uploads');
+if (!fs.existsSync(UPLOADS_DIR)) {
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+}
+
+const ALLOWED_CUSTOM_EXTS = new Set(['.csv', '.xlsx', '.xls', '.tsv', '.txt']);
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
+  filename: (_req, file, cb) => {
+    const baseName = path
+      .basename(file.originalname || 'upload.csv')
+      .replace(/[^a-zA-Z0-9._-]/g, '_');
+    cb(null, `${Date.now()}-${baseName}`);
+  },
+});
+const upload = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (!ALLOWED_CUSTOM_EXTS.has(ext)) {
+      cb(new Error('Format non supporté. Utilisez .csv, .xlsx, .xls, .tsv ou .txt.'));
+      return;
+    }
+    cb(null, true);
+  },
+});
 
 const PORT = Number(process.env.PORT) || 3000;
 const ASSETS_DIR = path.resolve(process.cwd(), 'public', 'assets', 'aistudio');
@@ -635,7 +667,7 @@ async function ensureExternalData(forceRefresh: boolean) {
 async function startServer() {
   const app = express();
   const server = http.createServer(app);
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '10mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, timestamp: new Date().toISOString() });
@@ -703,6 +735,50 @@ async function startServer() {
   });
 
   registerAssistantRoutes(app);
+  registerCustomFileRoutes(app, { upload, uploadsDir: UPLOADS_DIR, xlsx: XLSX });
+  registerEconometricsRoutes(app, {
+    xlsx: XLSX,
+    uploadsDir: UPLOADS_DIR,
+    workspaceProvider: {
+      buildMasterRows: async ({ primaryOfdiSource = 'worldbank', manualGoldOverrides = {} }) => {
+        await ensureExternalData(false);
+        const localCsv = getLocalCsvBundle(false);
+        const headers = [
+          'Year',
+          'Gold_USD_oz',
+          'DFII10',
+          'BAA10Y',
+          ...G7_CODES.map((c) => `${c}_OFDI_GDP_pct`),
+        ];
+        const rows: Array<Record<string, string | number | null>> = [];
+        for (const y of YEARS) {
+          const ov = manualGoldOverrides[String(y)];
+          const gold = ov !== undefined ? ov : cache.gold?.prices[y] ?? null;
+          const m = localCsv.macro.annual[y] ?? {};
+          const row: Record<string, string | number | null> = {
+            Year: y,
+            Gold_USD_oz: gold,
+            DFII10: m.DFII10 ?? null,
+            BAA10Y: m.BAA10Y ?? null,
+          };
+          for (const c of G7_CODES) {
+            const wbOfdi = cache.worldBank?.ofdiMillions[c]?.[y] ?? null;
+            const oecdOfdi = localCsv.oecdG7.data[y]?.[c] ?? null;
+            const ofdi = primaryOfdiSource === 'worldbank' ? wbOfdi : oecdOfdi;
+            const gdp = cache.worldBank?.gdpMillions[c]?.[y] ?? null;
+            row[`${c}_OFDI_GDP_pct`] =
+              ofdi !== null && gdp !== null && gdp !== 0 ? (ofdi / gdp) * 100 : null;
+          }
+          rows.push(row);
+        }
+        return {
+          sourceName: `Master_G7_${primaryOfdiSource === 'worldbank' ? 'WorldBank' : 'OECD'}_2007_2025`,
+          headers,
+          rows,
+        };
+      },
+    },
+  });
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

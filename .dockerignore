@@ -11,3 +11,5 @@ build/
 .env.*
 !.env.example
 public/assets/aistudio/Capture_d_e_cran_*.png
+public/assets/uploads/
+exports/firebase-backup.json

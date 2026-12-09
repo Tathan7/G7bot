@@ -3,9 +3,11 @@ import {
   AlertTriangle,
   BarChart3,
   BookOpen,
+  CheckSquare,
   FileSpreadsheet,
   Layers,
   Puzzle,
+  Upload,
   Users,
 } from 'lucide-react';
 import type { LanguageCode, UiMode, WorkspaceTab } from '../../types/research';
@@ -61,6 +63,18 @@ const DOSSIER_STYLES: DossierStyleMeta[] = [
     tabTintIdle: 'bg-stone-300 text-stone-900 border-stone-400 hover:bg-orange-200',
     Icon: BookOpen,
   },
+  {
+    id: 'quality',
+    tabBgActive: 'bg-stone-800 text-orange-200 border-stone-900',
+    tabTintIdle: 'bg-orange-200 text-stone-900 border-orange-400 hover:bg-orange-300',
+    Icon: CheckSquare,
+  },
+  {
+    id: 'my_data',
+    tabBgActive: 'bg-orange-600 text-white border-orange-700',
+    tabTintIdle: 'bg-stone-300 text-stone-900 border-stone-400 hover:bg-orange-200',
+    Icon: Upload,
+  },
 ];
 
 interface DossierTabsBarProps {
@@ -80,7 +94,7 @@ export const DossierTabsBar: React.FC<DossierTabsBarProps> = React.memo(
       <div className="bg-[#d7c6b9] border-b-2 border-orange-600 px-4 sm:px-8 pt-4">
         <div className="max-w-[1360px] mx-auto">
           <div
-            className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2"
+            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9 gap-1.5"
             role="tablist"
             aria-label="Workspace folders"
           >
@@ -93,7 +107,8 @@ export const DossierTabsBar: React.FC<DossierTabsBarProps> = React.memo(
                 isActive &&
                 (dossier.id === 'team' ||
                   dossier.id === 'datalab' ||
-                  dossier.id === 'extensions');
+                  dossier.id === 'extensions' ||
+                  dossier.id === 'quality');
 
               return (
                 <button

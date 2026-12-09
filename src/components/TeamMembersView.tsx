@@ -21,6 +21,7 @@ import {
   downloadPresentationPptx,
   getMemberSlideSpecs,
 } from '../utils/documentEngine';
+import type { StoredCustomUploadedData } from '../utils/customUploadedDataStorage';
 import { buildMemberRobotAnalysisSummary, buildRobotDiagnostics } from '../utils/robotEngine';
 import { MemberSelectorHeader } from './team/MemberSelectorHeader';
 import { MemberRobotAnalysisBox } from './team/MemberRobotAnalysisBox';
@@ -70,6 +71,7 @@ interface TeamMembersViewProps {
   onNavigate: (tab: WorkspaceTab) => void;
   onAskAiTask: (task: ProjectTask) => void;
   onOpenAssistant: (prompt?: string) => void;
+  customUploadedData?: StoredCustomUploadedData | null;
 }
 
 export const TeamMembersView: React.FC<TeamMembersViewProps> = ({
@@ -107,6 +109,7 @@ export const TeamMembersView: React.FC<TeamMembersViewProps> = ({
   onNavigate,
   onAskAiTask,
   onOpenAssistant,
+  customUploadedData,
 }) => {
   const isFuturistic = uiMode === 'futuristic';
 
@@ -232,14 +235,15 @@ export const TeamMembersView: React.FC<TeamMembersViewProps> = ({
   };
 
   const handleDownloadPptx = async () => {
-    await downloadPresentationPptx(
+    return downloadPresentationPptx(
       workspaceData,
       decisions,
       manualGoldOverrides,
       studioConfig,
       snapshot,
       memberData,
-      language
+      language,
+      customUploadedData
     );
   };
 

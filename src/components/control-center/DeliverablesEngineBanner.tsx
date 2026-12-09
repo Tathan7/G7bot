@@ -14,6 +14,7 @@ import {
   triggerDownloadMasterCsv,
   type StudioSnapshot,
 } from '../../utils/documentEngine';
+import type { StoredCustomUploadedData } from '../../utils/customUploadedDataStorage';
 
 interface DeliverablesEngineBannerProps {
   language: LanguageCode;
@@ -25,6 +26,7 @@ interface DeliverablesEngineBannerProps {
   manualGoldOverrides: Record<number, number | null>;
   studioConfig: StudioConfig;
   memberData: MemberDataMap;
+  customUploadedData?: StoredCustomUploadedData | null;
 }
 
 export const DeliverablesEngineBanner: React.FC<DeliverablesEngineBannerProps> = React.memo(
@@ -38,22 +40,28 @@ export const DeliverablesEngineBanner: React.FC<DeliverablesEngineBannerProps> =
     manualGoldOverrides,
     studioConfig,
     memberData,
+    customUploadedData,
   }) => {
     const t = TRANSLATIONS[language];
     const [exportMsg, setExportMsg] = useState<string | null>(null);
 
     const handleOneClickPptx = async () => {
-      await downloadPresentationPptx(
+      const result = await downloadPresentationPptx(
         workspaceData,
         decisions,
         manualGoldOverrides,
         studioConfig,
         snapshot,
         memberData,
-        language
+        language,
+        customUploadedData
       );
-      setExportMsg('PowerPoint (.pptx) ready!');
-      setTimeout(() => setExportMsg(null), 3000);
+      setExportMsg(
+        result.usedCustomData
+          ? `Le PPT a été généré avec vos données importées (${result.rowCount} lignes) — ${result.insertedRowsCount} lignes de données insérées dans le PPT`
+          : `Le PPT a été généré avec les données par défaut (${result.insertedRowsCount} lignes de données insérées dans le PPT)`
+      );
+      setTimeout(() => setExportMsg(null), 4000);
     };
 
     const handleOneClickPaper = () => {
@@ -71,14 +79,15 @@ export const DeliverablesEngineBanner: React.FC<DeliverablesEngineBannerProps> =
     };
 
     const handleOneClickBundle = async () => {
-      await downloadPresentationPptx(
+      const result = await downloadPresentationPptx(
         workspaceData,
         decisions,
         manualGoldOverrides,
         studioConfig,
         snapshot,
         memberData,
-        language
+        language,
+        customUploadedData
       );
       downloadPaperAsWordDoc(
         workspaceData,
@@ -92,8 +101,12 @@ export const DeliverablesEngineBanner: React.FC<DeliverablesEngineBannerProps> =
       if (workspaceData) {
         triggerDownloadMasterCsv(workspaceData, decisions, manualGoldOverrides, memberData);
       }
-      setExportMsg('PPTX + Word (.doc) + CSV downloaded!');
-      setTimeout(() => setExportMsg(null), 3500);
+      setExportMsg(
+        result.usedCustomData
+          ? `Le PPT a été généré avec vos données importées (${result.rowCount} lignes) + Word (.doc) + CSV !`
+          : 'Le PPT (données par défaut) + Word (.doc) + CSV ont été téléchargés !'
+      );
+      setTimeout(() => setExportMsg(null), 4000);
     };
 
     return (

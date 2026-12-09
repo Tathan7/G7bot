@@ -186,6 +186,8 @@ export const TRANSLATIONS: Record<LanguageCode, AppStrings> = {
       econometrics: { num: 'Dossier 5', label: 'Courbes (7)', hint: 'Graphes & ARDL live' },
       extensions: { num: 'Dossier 6', label: 'Mines & M&A', hint: 'Luca (P2) & Ethan (P3)' },
       defense: { num: 'Dossier 7', label: 'PPT & Texte', hint: 'Moteur Auto complet' },
+      quality: { num: 'Dossier 8', label: 'Vérification', hint: 'Relecture IA & Oral' },
+      my_data: { num: 'Dossier 9', label: 'Import & Mes Données', hint: 'CSV / Excel & IA' },
     },
     roster: {
       ono: {
@@ -402,6 +404,8 @@ export const TRANSLATIONS: Record<LanguageCode, AppStrings> = {
       econometrics: { num: 'Folder 5', label: 'Charts (7)', hint: 'Live ARDL & Curves' },
       extensions: { num: 'Folder 6', label: 'Mining & M&A', hint: 'Luca (P2) & Ethan (P3)' },
       defense: { num: 'Folder 7', label: 'PPT & Paper', hint: 'Auto Builder' },
+      quality: { num: 'Folder 8', label: 'Quality Check', hint: 'AI Proofreading' },
+      my_data: { num: 'Folder 9', label: 'Import & My Data', hint: 'CSV / Excel & AI' },
     },
     roster: {
       ono: {
@@ -618,6 +622,8 @@ export const TRANSLATIONS: Record<LanguageCode, AppStrings> = {
       econometrics: { num: '文件夹 5', label: '全部曲线 (7)', hint: '实时 ARDL 与图表' },
       extensions: { num: '文件夹 6', label: '矿业与并购', hint: 'Luca (P2) & Ethan (P3)' },
       defense: { num: '文件夹 7', label: 'PPT 与论文', hint: '一键自动生成' },
+      quality: { num: '文件夹 8', label: '质量核查', hint: 'AI 审校与答辩检查' },
+      my_data: { num: '文件夹 9', label: '导入与我的数据', hint: 'CSV / Excel 与 AI' },
     },
     roster: {
       ono: {

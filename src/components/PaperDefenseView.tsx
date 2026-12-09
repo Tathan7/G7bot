@@ -28,6 +28,8 @@ import {
   downloadPresentationPptx,
   triggerDownloadMasterCsv,
 } from '../utils/documentEngine';
+import type { StoredCustomUploadedData } from '../utils/customUploadedDataStorage';
+import { mergeCustomUploadedDataIntoWorkspace } from '../utils/customPptxDataAdapter';
 import { LazyResearchAssetsPanel } from './shared/LazyResearchAssetsPanel';
 
 interface PaperDefenseViewProps {
@@ -38,6 +40,7 @@ interface PaperDefenseViewProps {
   tasks: ProjectTask[];
   studioConfig: StudioConfig;
   memberData: MemberDataMap;
+  customUploadedData?: StoredCustomUploadedData | null;
   onUpdateStudioConfig: (patch: Partial<StudioConfig>) => void;
   onOpenAssistant: (prompt?: string) => void;
   onRetryData?: () => void;
@@ -83,6 +86,7 @@ export const PaperDefenseView: React.FC<PaperDefenseViewProps> = ({
   tasks,
   studioConfig,
   memberData,
+  customUploadedData = null,
   onUpdateStudioConfig,
   onOpenAssistant,
   onRetryData,
@@ -93,23 +97,30 @@ export const PaperDefenseView: React.FC<PaperDefenseViewProps> = ({
   const [exportingPptx, setExportingPptx] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
+  const mergedCustom = useMemo(
+    () => mergeCustomUploadedDataIntoWorkspace(data, customUploadedData),
+    [data, customUploadedData]
+  );
+  const effectiveData = mergedCustom.effectiveData ?? data;
+  const customInfo = mergedCustom.info;
+
   const snapshot = useMemo(
     () =>
       computeStudioSnapshot(
-        data,
+        effectiveData,
         decisions,
         manualGoldOverrides,
         tasks,
         studioConfig,
         memberData
       ),
-    [data, decisions, manualGoldOverrides, tasks, studioConfig, memberData]
+    [effectiveData, decisions, manualGoldOverrides, tasks, studioConfig, memberData]
   );
 
   const chapters = useMemo(
     () =>
       buildFullPaperChapters(
-        data,
+        effectiveData,
         decisions,
         manualGoldOverrides,
         studioConfig,
@@ -117,8 +128,19 @@ export const PaperDefenseView: React.FC<PaperDefenseViewProps> = ({
         memberData,
         language
       ),
-    [data, decisions, manualGoldOverrides, studioConfig, snapshot, memberData, language]
+    [effectiveData, decisions, manualGoldOverrides, studioConfig, snapshot, memberData, language]
   );
+
+  const slidePreviewItems = useMemo(() => {
+    if (!customInfo) return SLIDE_PREVIEW_LIST;
+    const customSlides: string[] = [
+      `Slide 2 · Données Importées (${customInfo.fileName} · ${customInfo.rowCount} lignes, onglet "${customInfo.sheetName}")`,
+      ...(customInfo.chartSeries.length > 0
+        ? [`Slide 3 · Graphiques générés depuis votre fichier (${customInfo.chartSeries.map((s) => s.name).join(', ')})`]
+        : []),
+    ];
+    return [SLIDE_PREVIEW_LIST[0], ...customSlides, ...SLIDE_PREVIEW_LIST.slice(1)];
+  }, [customInfo]);
 
   const fullPaperText = useMemo(() => {
     const header = `${studioConfig.paperTitle}\n${studioConfig.subtitle}\n${studioConfig.universityName}\n\n`;
@@ -131,17 +153,22 @@ export const PaperDefenseView: React.FC<PaperDefenseViewProps> = ({
   const handleDownloadPptx = async () => {
     setExportingPptx(true);
     try {
-      await downloadPresentationPptx(
-        data,
+      const result = await downloadPresentationPptx(
+        effectiveData,
         decisions,
         manualGoldOverrides,
         studioConfig,
         snapshot,
         memberData,
-        language
+        language,
+        customUploadedData
       );
-      setStatusMessage('PowerPoint (.pptx) ready!');
-      setTimeout(() => setStatusMessage(null), 3500);
+      setStatusMessage(
+        result.usedCustomData
+          ? `Le PPT a été généré avec vos données importées (${result.rowCount} lignes) — ${result.insertedRowsCount} lignes de données insérées dans le PPT`
+          : `Le PPT a été généré avec les données par défaut (${result.insertedRowsCount} lignes de données insérées dans le PPT)`
+      );
+      setTimeout(() => setStatusMessage(null), 5000);
     } finally {
       setExportingPptx(false);
     }
@@ -149,7 +176,7 @@ export const PaperDefenseView: React.FC<PaperDefenseViewProps> = ({
 
   const handleDownloadWord = () => {
     downloadPaperAsWordDoc(
-      data,
+      effectiveData,
       decisions,
       manualGoldOverrides,
       studioConfig,
@@ -162,13 +189,26 @@ export const PaperDefenseView: React.FC<PaperDefenseViewProps> = ({
   };
 
   const handleDownloadAll = async () => {
-    await handleDownloadPptx();
+    const result = await downloadPresentationPptx(
+      effectiveData,
+      decisions,
+      manualGoldOverrides,
+      studioConfig,
+      snapshot,
+      memberData,
+      language,
+      customUploadedData
+    );
     handleDownloadWord();
-    if (data) {
-      triggerDownloadMasterCsv(data, decisions, manualGoldOverrides, memberData);
+    if (effectiveData) {
+      triggerDownloadMasterCsv(effectiveData, decisions, manualGoldOverrides, memberData);
     }
-    setStatusMessage('PPTX + Word (.doc) + CSV bundle downloaded!');
-    setTimeout(() => setStatusMessage(null), 4000);
+    setStatusMessage(
+      result.usedCustomData
+        ? `Le PPT a été généré avec vos données importées (${result.rowCount} lignes) + Word (.doc) + CSV !`
+        : 'Le PPT (données par défaut) + Word (.doc) + CSV ont été téléchargés !'
+    );
+    setTimeout(() => setStatusMessage(null), 5000);
   };
 
   const handleCopyPaper = async () => {
@@ -241,6 +281,19 @@ export const PaperDefenseView: React.FC<PaperDefenseViewProps> = ({
               <span>{t.defense.btnAll}</span>
             </button>
           </div>
+        </div>
+
+        <div className="p-3 rounded-lg bg-[#f2e4d8] border border-stone-400 text-xs flex flex-wrap items-center justify-between gap-2">
+          <span className="font-bold text-stone-900">
+            {customInfo
+              ? `Source PPT active : ${customInfo.fileName} (${customInfo.rowCount} lignes · onglet "${customInfo.sheetName}")`
+              : 'Source PPT active : Données par défaut (importez un CSV/Excel dans « Import & Mes Données » pour personnaliser le PPT)'}
+          </span>
+          <span className="px-2.5 py-0.5 rounded bg-emerald-200 border border-emerald-600 text-emerald-950 font-bold">
+            {customInfo
+              ? `${customInfo.rowCount} lignes de données prêtes pour le PPT`
+              : `${(effectiveData?.years.length ?? 0) * (effectiveData?.countries.length ?? 7)} lignes par défaut`}
+          </span>
         </div>
 
         {statusMessage && (
@@ -325,7 +378,7 @@ export const PaperDefenseView: React.FC<PaperDefenseViewProps> = ({
             </button>
           </div>
           <ol className="space-y-2 text-xs">
-            {SLIDE_PREVIEW_LIST.map((slide) => (
+            {slidePreviewItems.map((slide) => (
               <li
                 key={slide}
                 className="p-2.5 rounded-lg bg-[#e6dad1] border border-stone-400 text-stone-900 font-medium"
@@ -334,10 +387,10 @@ export const PaperDefenseView: React.FC<PaperDefenseViewProps> = ({
               </li>
             ))}
           </ol>
-          {data && (
+          {effectiveData && (
             <button
               type="button"
-              onClick={() => triggerDownloadMasterCsv(data, decisions, manualGoldOverrides, memberData)}
+              onClick={() => triggerDownloadMasterCsv(effectiveData, decisions, manualGoldOverrides, memberData)}
               className="w-full px-3.5 py-2 text-xs font-bold bg-orange-200 border border-orange-500 text-stone-950 rounded-lg hover:bg-orange-300 flex items-center justify-center gap-1.5"
             >
               <FileSpreadsheet className="w-4 h-4 text-orange-800" />

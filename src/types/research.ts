@@ -10,7 +10,9 @@ export type WorkspaceTab =
   | 'datalab'
   | 'econometrics'
   | 'extensions'
-  | 'defense';
+  | 'defense'
+  | 'quality'
+  | 'my_data';
 
 export type TaskStatus = 'todo' | 'in_progress' | 'done' | 'blocked';
 export type TaskPhase = 'cadrage' | 'collecte' | 'econometrie' | 'extensions' | 'redaction';

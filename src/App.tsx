@@ -17,6 +17,13 @@ import { useWorkspaceData } from './hooks/useWorkspaceData';
 import { useTeamSyncWorkspace } from './hooks/useTeamSyncWorkspace';
 import { useBotActionExecutor } from './hooks/useBotActionExecutor';
 import { safeGetStorage, safeSetStorage, STORAGE_KEYS } from './utils/workspaceStorage';
+import {
+  CUSTOM_UPLOADED_DATA_EVENT,
+  loadCustomUploadedData,
+  type StoredCustomUploadedData,
+} from './utils/customUploadedDataStorage';
+import { DataUploader } from './components/DataUploader';
+import { TeamDataFetcher } from './components/TeamDataFetcher';
 
 const TeamMembersView = lazy(() =>
   import('./components/TeamMembersView').then((m) => ({ default: m.TeamMembersView }))
@@ -35,6 +42,9 @@ const ExtensionsView = lazy(() =>
 );
 const PaperDefenseView = lazy(() =>
   import('./components/PaperDefenseView').then((m) => ({ default: m.PaperDefenseView }))
+);
+const QualityCheckerView = lazy(() =>
+  import('./components/QualityCheckerView').then((m) => ({ default: m.QualityCheckerView }))
 );
 const AssistantDrawer = lazy(() =>
   import('./components/AssistantDrawer').then((m) => ({ default: m.AssistantDrawer }))
@@ -62,6 +72,20 @@ export default function App() {
     taskTitle?: string;
     nonce: number;
   } | null>(null);
+
+  const [customUploadedData, setCustomUploadedData] = useState<StoredCustomUploadedData | null>(() =>
+    loadCustomUploadedData()
+  );
+
+  useEffect(() => {
+    const syncCustom = () => setCustomUploadedData(loadCustomUploadedData());
+    window.addEventListener(CUSTOM_UPLOADED_DATA_EVENT, syncCustom);
+    window.addEventListener('storage', syncCustom);
+    return () => {
+      window.removeEventListener(CUSTOM_UPLOADED_DATA_EVENT, syncCustom);
+      window.removeEventListener('storage', syncCustom);
+    };
+  }, []);
 
   useEffect(() => {
     safeSetStorage(STORAGE_KEYS.language, language);
@@ -180,6 +204,7 @@ export default function App() {
     resolvedAlarmIds,
     alarmNotes,
     workspaceData,
+    customUploadedData,
     syncContextRef,
     setLanguage,
     setUiMode,
@@ -289,6 +314,7 @@ export default function App() {
                   onOpenMemberTab={handleOpenMemberTab}
                   onAskAiTask={handleAskAiTask}
                   onOpenAssistant={handleOpenAssistantPrompt}
+                  customUploadedData={customUploadedData}
                 />
               </ViewErrorBoundary>
             )}
@@ -337,6 +363,7 @@ export default function App() {
                     onNavigate={setActiveTab}
                     onAskAiTask={handleAskAiTask}
                     onOpenAssistant={handleOpenAssistantPrompt}
+                    customUploadedData={customUploadedData}
                   />
                 </Suspense>
               </ViewErrorBoundary>
@@ -369,16 +396,19 @@ export default function App() {
                 onRetryData={handleRetryData}
                 onReturnHome={handleReturnHome}
               >
-                <Suspense fallback={<ViewSkeleton language={language} variant="table" />}>
-                  <DataLabView
-                    language={language}
-                    data={workspaceData}
-                    decisions={decisions}
-                    manualGoldOverrides={manualGoldOverrides}
-                    onSaveGoldOverrides={handleSaveGoldWithInvalidation}
-                    onRetryData={handleRetryData}
-                  />
-                </Suspense>
+                <div className="space-y-6">
+                  <TeamDataFetcher language={language} />
+                  <Suspense fallback={<ViewSkeleton language={language} variant="table" />}>
+                    <DataLabView
+                      language={language}
+                      data={workspaceData}
+                      decisions={decisions}
+                      manualGoldOverrides={manualGoldOverrides}
+                      onSaveGoldOverrides={handleSaveGoldWithInvalidation}
+                      onRetryData={handleRetryData}
+                    />
+                  </Suspense>
+                </div>
               </ViewErrorBoundary>
             )}
 
@@ -434,11 +464,36 @@ export default function App() {
                     tasks={tasks}
                     studioConfig={studioConfig}
                     memberData={memberData}
+                    customUploadedData={customUploadedData}
                     onUpdateStudioConfig={handleUpdateStudioConfig}
                     onOpenAssistant={handleOpenAssistantPrompt}
                     onRetryData={handleRetryData}
                   />
                 </Suspense>
+              </ViewErrorBoundary>
+            )}
+
+            {activeTab === 'quality' && (
+              <ViewErrorBoundary
+                language={language}
+                viewName="Quality Checker"
+                onRetryData={handleRetryData}
+                onReturnHome={handleReturnHome}
+              >
+                <Suspense fallback={<ViewSkeleton language={language} variant="default" />}>
+                  <QualityCheckerView customUploadedData={customUploadedData} />
+                </Suspense>
+              </ViewErrorBoundary>
+            )}
+
+            {activeTab === 'my_data' && (
+              <ViewErrorBoundary
+                language={language}
+                viewName="Import & Mes Données"
+                onRetryData={handleRetryData}
+                onReturnHome={handleReturnHome}
+              >
+                <DataUploader language={language} onDataChange={setCustomUploadedData} />
               </ViewErrorBoundary>
             )}
           </div>
